@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#25BEE6">
+<title>Co-ordinate Geometry — Air Traffic Control</title>
+<!-- The one typeface, bundled (assets/fonts) rather than linked to a
+     CDN. Preloaded because the stylesheet only discovers it after the
+     CSS has parsed, and 10KB fetched a beat earlier is the difference
+     between the first sentence appearing in Lilita One and appearing
+     in a fallback and then being redrawn. -->
+<link rel="preload" href="assets/fonts/lilita-one-latin.woff2" as="font" type="font/woff2" crossorigin>
+<!-- THE TOKEN CANNOT SAVE THIS FILE FROM ITSELF, so this comes first.
+     ?v= below busts the cache for styles.css and js/*, but nothing was
+     busting index.html — and a cached index.html carries the OLD token,
+     which then pulls the OLD stylesheet. The whole revision comes back
+     together and the token looks like it did nothing. That is how a
+     question banner from three designs ago went on painting itself over
+     a stylesheet that no longer contains one line of it.
+
+     There is no build step and no server config to rely on (GitHub
+     Pages serves the branch as-is), so the instruction lives in the
+     document. 26KB re-fetched per visit is nothing next to a whole
+     stale revision. -->
+<meta name="build" content="20260908l">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<!-- ?v= ON EVERY LOCAL FILE. There is no build step here, so a browser
+     that has seen this page before will happily keep serving the CSS and
+     JS it cached — which is how a fixed bug goes on reproducing. Bump
+     this token whenever styles.css or anything in js/ changes and every
+     visitor gets the new file on an ordinary reload. -->
+<link rel="stylesheet" href="styles.css?v=20260908l">
+</head>
+<body>
+
+<div id="app">
+  <!-- ============ 16:9 GAME STAGE (design canvas 1920x1080) ============ -->
+  <div class="stage" id="stage" data-screen="loading">
+
+    <!-- Layer 0 — ocean artwork.
+
+         EVERY <img> BELOW CARRIES data-src, NOT src. js/preload.js
+         fetches each file, hands the element a blob: URL, and only then
+         does it load. With a plain src the element starts its own
+         request, the preloader makes a second one, and swapping in the
+         blob aborts the first — six wasted, aborted requests on every
+         boot. Measured, then fixed. -->
+    <img class="layer layer-bg" id="bgImg" data-src="assets/background.webp" alt="" draggable="false">
+
+    <!-- Layer 1 — living water: swell, caustics and a slow glint sweep.
+         All of it is an overlay; the artwork itself is never distorted. -->
+    <div class="layer layer-water" aria-hidden="true">
+      <div class="swell"></div>
+      <div class="caustic caustic-a"></div>
+      <div class="caustic caustic-b"></div>
+      <div class="glint"></div>
+    </div>
+
+    <!-- Layer 3 — the gameplay panel tint (see .chart-veil). Under the
+         terrain, so mountain.webp is never tinted or softened. -->
+    <div class="chart-veil" id="chartVeil" aria-hidden="true"></div>
+
+    <!-- Layer 4 — static coastal terrain -->
+    <div class="layer layer-terrain" aria-hidden="true">
+      <img class="mtn mtn-l" data-src="assets/mountain.webp" alt="" draggable="false">
+      <img class="mtn mtn-r" data-src="assets/mountain.webp" alt="" draggable="false">
+
+      <!-- SHORE BREAK
+           The path is the island's own coastline, traced out of
+           mountain.webp's alpha channel, so the foam follows the painted
+           beach exactly. Three bands wash up the shore on a stagger, each
+           moving inland along the coast's outward normal (down-right for
+           the left island; the right island is mirrored by the same
+           transform that mirrors the artwork, so they cannot drift). -->
+      <svg class="surf surf-l" viewBox="0 0 404 427" aria-hidden="true">
+        <path class="surf-band sb-1" d="M 219 14 Q 254 16 277 19 Q 300 21 315 22 Q 329 24 345 27 Q 361 30 370 38 Q 378 45 384 54 Q 391 63 397 74 Q 403 84 400 96 Q 398 108 390 118 Q 383 129 372 135 Q 360 141 349 147 Q 337 153 333 164 Q 330 174 328 186 Q 327 198 318 207 Q 310 216 308 228 Q 306 240 310 250 Q 313 261 310 273 Q 308 285 301 294 Q 294 303 284 309 Q 275 315 262 318 Q 250 321 238 324 Q 225 327 215 330 Q 204 333 196 342 Q 189 351 177 358 Q 166 366 154 372 Q 142 378 136 388 Q 130 399 119 408 Q 108 417 97 421 Q 85 424 73 424 Q 61 423 50 419 Q 40 415 30 406 Q 19 397 17 391 L 14 384"></path>
+        <path class="surf-band sb-2" d="M 219 14 Q 254 16 277 19 Q 300 21 315 22 Q 329 24 345 27 Q 361 30 370 38 Q 378 45 384 54 Q 391 63 397 74 Q 403 84 400 96 Q 398 108 390 118 Q 383 129 372 135 Q 360 141 349 147 Q 337 153 333 164 Q 330 174 328 186 Q 327 198 318 207 Q 310 216 308 228 Q 306 240 310 250 Q 313 261 310 273 Q 308 285 301 294 Q 294 303 284 309 Q 275 315 262 318 Q 250 321 238 324 Q 225 327 215 330 Q 204 333 196 342 Q 189 351 177 358 Q 166 366 154 372 Q 142 378 136 388 Q 130 399 119 408 Q 108 417 97 421 Q 85 424 73 424 Q 61 423 50 419 Q 40 415 30 406 Q 19 397 17 391 L 14 384"></path>
+        <path class="surf-band sb-3" d="M 219 14 Q 254 16 277 19 Q 300 21 315 22 Q 329 24 345 27 Q 361 30 370 38 Q 378 45 384 54 Q 391 63 397 74 Q 403 84 400 96 Q 398 108 390 118 Q 383 129 372 135 Q 360 141 349 147 Q 337 153 333 164 Q 330 174 328 186 Q 327 198 318 207 Q 310 216 308 228 Q 306 240 310 250 Q 313 261 310 273 Q 308 285 301 294 Q 294 303 284 309 Q 275 315 262 318 Q 250 321 238 324 Q 225 327 215 330 Q 204 333 196 342 Q 189 351 177 358 Q 166 366 154 372 Q 142 378 136 388 Q 130 399 119 408 Q 108 417 97 421 Q 85 424 73 424 Q 61 423 50 419 Q 40 415 30 406 Q 19 397 17 391 L 14 384"></path>
+      </svg>
+      <svg class="surf surf-r" viewBox="0 0 404 427" aria-hidden="true">
+        <path class="surf-band sb-1" d="M 219 14 Q 254 16 277 19 Q 300 21 315 22 Q 329 24 345 27 Q 361 30 370 38 Q 378 45 384 54 Q 391 63 397 74 Q 403 84 400 96 Q 398 108 390 118 Q 383 129 372 135 Q 360 141 349 147 Q 337 153 333 164 Q 330 174 328 186 Q 327 198 318 207 Q 310 216 308 228 Q 306 240 310 250 Q 313 261 310 273 Q 308 285 301 294 Q 294 303 284 309 Q 275 315 262 318 Q 250 321 238 324 Q 225 327 215 330 Q 204 333 196 342 Q 189 351 177 358 Q 166 366 154 372 Q 142 378 136 388 Q 130 399 119 408 Q 108 417 97 421 Q 85 424 73 424 Q 61 423 50 419 Q 40 415 30 406 Q 19 397 17 391 L 14 384"></path>
+        <path class="surf-band sb-2" d="M 219 14 Q 254 16 277 19 Q 300 21 315 22 Q 329 24 345 27 Q 361 30 370 38 Q 378 45 384 54 Q 391 63 397 74 Q 403 84 400 96 Q 398 108 390 118 Q 383 129 372 135 Q 360 141 349 147 Q 337 153 333 164 Q 330 174 328 186 Q 327 198 318 207 Q 310 216 308 228 Q 306 240 310 250 Q 313 261 310 273 Q 308 285 301 294 Q 294 303 284 309 Q 275 315 262 318 Q 250 321 238 324 Q 225 327 215 330 Q 204 333 196 342 Q 189 351 177 358 Q 166 366 154 372 Q 142 378 136 388 Q 130 399 119 408 Q 108 417 97 421 Q 85 424 73 424 Q 61 423 50 419 Q 40 415 30 406 Q 19 397 17 391 L 14 384"></path>
+        <path class="surf-band sb-3" d="M 219 14 Q 254 16 277 19 Q 300 21 315 22 Q 329 24 345 27 Q 361 30 370 38 Q 378 45 384 54 Q 391 63 397 74 Q 403 84 400 96 Q 398 108 390 118 Q 383 129 372 135 Q 360 141 349 147 Q 337 153 333 164 Q 330 174 328 186 Q 327 198 318 207 Q 310 216 308 228 Q 306 240 310 250 Q 313 261 310 273 Q 308 285 301 294 Q 294 303 284 309 Q 275 315 262 318 Q 250 321 238 324 Q 225 327 215 330 Q 204 333 196 342 Q 189 351 177 358 Q 166 366 154 372 Q 142 378 136 388 Q 130 399 119 408 Q 108 417 97 421 Q 85 424 73 424 Q 61 423 50 419 Q 40 415 30 406 Q 19 397 17 391 L 14 384"></path>
+      </svg>
+
+    </div>
+
+    <!-- Layer 5 — cloud cover over the headlands. Sits ABOVE the terrain
+         so it veils the islands, and is masked to the two corners so it
+         never drifts across the open chart (a bright cloud under the grid
+         collapses the grid's contrast; measured 108 -> 43). -->
+    <div class="layer layer-clouds" aria-hidden="true">
+      <div class="cloud cloud-peak-l"><i></i><i></i><i></i></div>
+      <div class="cloud cloud-peak-r"><i></i><i></i><i></i></div>
+      <div class="cloud cloud-1"><i></i><i></i><i></i></div>
+      <div class="cloud cloud-2"><i></i><i></i><i></i></div>
+      <div class="cloud cloud-3"><i></i><i></i><i></i></div>
+    </div>
+    <!-- Layer 6 - THE RUNWAY (intro only)
+         Covers the whole stage during the takeoff, then falls away
+         beneath the climbing aircraft to reveal the ocean already
+         painted below it. runway.webp is 1672x941 - exactly 16:9 - so it
+         fills the design canvas with no crop and no letterbox.
+
+         Measured out of the artwork's own pixels: the tarmac centreline
+         sits at x = 0.497w (954px on the stage) and the strip runs from
+         y = 0.049h (53px, the far threshold) to y = 0.964h (1041px, the
+         near one). The aircraft's roll is anchored to those numbers, so
+         it tracks the painted runway instead of a guess. -->
+    <div class="layer layer-runway" id="layerRunway" hidden aria-hidden="true">
+      <img class="runway-art" id="runwayArt" data-src="assets/runway%20.webp" alt="" draggable="false">
+      <!-- heat coming off the tarmac while the engines run up -->
+      <div class="rw-heat"></div>
+      <!-- tyre dust, spawned per-wheel down the roll -->
+      <div class="rw-wake" id="rwWake"></div>
+    </div>
+
+
+    <!-- Layers 4-8 — navigation grid, axes, trail, numbers, target -->
+    <svg class="layer layer-field" id="field" viewBox="0 0 1920 1080" aria-hidden="true">
+      <defs>
+        <!-- the gameplay panel: a rounded rectangle in stage coordinates.
+             Everything on the chart is clipped to it, so the grid stops
+             cleanly at the panel's rounded corners. -->
+        <!-- GRID.JS OWNS THIS RECT. applyPanel() rewrites x/y/width/height
+             every time the plane unfolds, so what is written here is only
+             the value for the frame before the first setStage() — stage 1's
+             own panel. It shipped as 586,160,748,748 long after the stages
+             stopped producing that, and a stale placeholder here is
+             actively misleading: it says the chart starts at y=160 when
+             stages 2-5 bring it up to CG.CHART.rect.y = 118, which is what
+             the question banner has to clear. Read grid.js, not this line. -->
+        <clipPath id="panelClip"><rect x="574" y="136" width="772" height="772" rx="28" ry="28"></rect></clipPath>
+        <clipPath id="chartedClip"><rect id="chartedRect" x="0" y="0" width="0" height="0"></rect></clipPath>
+
+        <!-- THE FLIGHT-NUMBER READOUT. The chips the aircraft leaves
+             along its path are the same kind of object as the counters
+             on the console — the number the child dialled in and the
+             number appearing on the axis are the same quantity — so
+             they share its warm cream face and dark ink. A paint server
+             is needed because SVG `fill` cannot take a CSS gradient. -->
+        <linearGradient id="chipFace" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0"    stop-color="#FFFFFF"></stop>
+          <stop offset="0.52" stop-color="#FFFBEF"></stop>
+          <stop offset="1"    stop-color="#FDEFCB"></stop>
+        </linearGradient>
+        <filter id="chipLift" x="-40%" y="-40%" width="180%" height="200%">
+          <feDropShadow dx="0" dy="2" stdDeviation="2.4"
+                        flood-color="#0B2A47" flood-opacity="0.34"></feDropShadow>
+        </filter>
+        <filter id="beaconGlow" x="-120%" y="-120%" width="340%" height="340%">
+          <feGaussianBlur stdDeviation="6" result="b"></feGaussianBlur>
+          <feMerge><feMergeNode in="b"></feMergeNode><feMergeNode in="SourceGraphic"></feMergeNode></feMerge>
+        </filter>
+      </defs>
+      <!-- The whole chart lives inside one panned/scaled group and is
+           clipped to the charted area, so the coordinate plane genuinely
+           unfolds quadrant by quadrant instead of appearing all at once. -->
+      <g clip-path="url(#panelClip)">
+      <g id="chart">
+        <g clip-path="url(#chartedClip)">
+          <!-- 3b: quadrant regions — tinted, tappable. Below the grid so
+               the white lines still read across a tinted region. -->
+          <g id="regionLayer"></g>
+          <!-- 4: grid — solid white lines on the tinted panel -->
+          <g id="gridLines"></g>
+          <!-- 5: axes / origin -->
+          <g id="axes"></g>
+          <!-- The "this axis, the one being named" overlay. It is a
+               SIBLING of #axes and not a child, and that is a
+               performance decision: #axes carries a group filter whose
+               region is the whole chart, so anything animating inside
+               it re-runs a full-chart blur every frame. Out here the
+               overlay carries its own static glow and animates nothing
+               but opacity. -->
+          <g id="axisHot"></g>
+          <g id="ticks"></g>
+          <g id="axisNums"></g>
+        </g>
+        <g id="axisEnds"></g>
+        <g id="hintLayer"></g>
+        <!-- the line being spoken about right now: glows and pulses for
+             exactly as long as the voice is naming that number -->
+        <g id="pulseLayer"></g>
+      <!-- 6: flight trail -->
+      <g id="trailLayer"></g>
+      <g id="pathLayer"></g>
+      <!-- 7: movement numbers -->
+      <g id="revealLayer"></g>
+      <!-- 8: target + beacon -->
+      <g id="markerLayer"></g>
+      <!-- 8b: the lesson arc — plotted points, dashed unit measurements,
+           drop zones and the recap markers from the flown missions -->
+      <g id="lessonLayer"></g>
+      <g id="fxLayer"></g>
+      </g>
+      </g>
+    </svg>
+
+    <!-- Layer 9 — aircraft -->
+    <div class="plane-holder" id="planeHolder">
+      <div class="plane-spin" id="planeSpin">
+        <img id="plane" data-src="assets/airplane.webp" alt="Aircraft" draggable="false">
+      </div>
+    </div>
+    <!-- Layers 8 and 10 - INTRO CINEMATIC (intro only)
+         Two layers, one either side of the aircraft, because depth is
+         the whole point: cloud that passes BEHIND the aircraft reads as
+         distance, cloud that passes IN FRONT reads as speed. Split like
+         this, five puffs do the work of twenty. -->
+    <div class="layer layer-cine-back" id="cineBack" hidden aria-hidden="true"></div>
+    <div class="layer layer-cine" id="cineFront" hidden aria-hidden="true">
+      <div class="cine-flash" id="cineFlash"></div>
+    </div>
+
+    <!-- Layer 12 - THE BRIEFING (intro only)
+         Swifty and what she says, on START and before the arrival.
+         Above the cinematic layers because she is the only thing meant
+         to be looked at while she is up, and the ocean behind her is
+         blurred by .brief-live to make that literal.
+
+         THE SPRITE IS A SHEET AND THE WINDOW IS THE FRAME. The <img>
+         carries all eight poses at 1448x1086; .swifty is a 380x380
+         window with overflow hidden, and js/briefing.js translates the
+         sheet inside it so exactly one measured pose lands on the
+         window's anchor. It is an <img data-src> rather than a CSS
+         background for one reason: that is what js/preload.js looks
+         for, so the 645KB sheet is fetched with everything else and the
+         beat cannot open on a missing bird.
+
+         THE THREE LINES ARE EMPTY HERE. Every word the learner reads
+         comes out of js/script.js — see CG.SCRIPT_BRIEF — and
+         briefing.js writes it in. Nothing quotable is in this file. -->
+    <div class="layer layer-brief" id="layerBrief" hidden aria-hidden="true">
+      <div class="swifty-holder" id="swiftyHolder">
+        <div class="swifty" id="swifty">
+          <img class="swifty-sheet" id="swiftySheet" data-src="assets/flying%20swifty.webp"
+               alt="" draggable="false">
+        </div>
+      </div>
+      <div class="brief-bubble" id="briefBubble">
+        <p class="brief-hello" id="briefHello"></p>
+        <p class="brief-line" id="briefLine1"></p>
+        <p class="brief-line" id="briefLine2"></p>
+      </div>
+    </div>
+
+
+    <!-- Layers 7-10 — interface -->
+    <div class="layer layer-ui" id="ui">
+
+
+      <!-- ============ THE QUESTION BAR =============================
+           assets/question template.webp, and nothing drawn over it. The
+           aircraft roundel, the bevelled navy frame, the pale inner
+           plate and the diagonal stripes at its right end are all in
+           the file. What used to be here was a CSS reconstruction — a
+           white fuselage plaque with a MISSION capsule — and it is gone
+           along with the capsule, because the roundel already says what
+           kind of panel this is.
+
+           THE THREE IDS ARE STILL THE CONTRACT. #missionText,
+           #missionSub and #missionActions are what UI.mission() writes
+           into, and #mission still carries the .enter / .gq-in /
+           .mission-away states, so ui.js needs no change for this.
+
+           .banner-plate IS LOAD-BEARING, not a wrapper. UI.fitPlate()
+           looks for exactly that class, measures it and steps the line
+           down from 30px until it fits — it has been finding nothing
+           and returning early ever since the panel was rebuilt in CSS.
+           Its box is the artwork's pale field, measured off the PNG's
+           pixels; see the note in styles.css.
+
+           THE PLATE IS AN <img data-src>, NOT A CSS background. A CSS
+           url() is invisible to js/preload.js — it looks for data-src —
+           so the bar would arrive blank on the first mission and fill
+           in a beat later, mid-sentence. As an element it is fetched
+           with everything else behind the loading bar and handed a
+           blob: URL, exactly like the runway, the start screen and
+           Swifty's sprite sheet. -->
+      <div class="question-wrapper">
+        <section class="game-question-panel mission" id="mission"
+                 role="status" aria-live="polite">
+          <img class="panel-art" data-src="assets/question%20template.webp"
+               alt="" draggable="false">
+          <div class="banner-plate">
+            <p class="question-text mission-text" id="missionText"></p>
+            <p class="mission-sub" id="missionSub"></p>
+            <div class="mission-actions" id="missionActions"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- callout that appears beside the aircraft (LOCATION / (3, 2)) -->
+      <div class="coord-tag" id="coordTag" hidden></div>
+
+      <!-- tap target used once, for "tap where the two axes meet" -->
+      <button class="origin-tap" id="originTap" type="button" hidden
+              aria-label="Tap where the two axes meet"></button>
+
+      <!-- Layers 21-22 — one unified control dock backplate + its buttons -->
+      <!-- drag tray for the labelling activities. Sits above the dock's
+           slot so the chips never overlap the chart. -->
+      <div class="tray" id="dragTray" hidden></div>
+
+      <!-- ============ THE MOVEMENT CONTROLS =======================
+           assets/buttons panel.png, and nothing drawn over it. The
+           plate, its rivets and cyan edge glow, the four octagonal keys
+           with their painted arrows, the four cream readout squares and
+           the green FLY key are all in the file. The CSS console that
+           was here — five gradient buttons, two rivets and a hairline
+           divider — is gone, and so are the divider and rivet elements
+           it needed.
+
+           EVERY LIVE CONTROL IS A TRANSPARENT OVERLAY ON A MEASURED
+           SLOT. #controls is the slot field, and buildControls() fills
+           it with the same .control-group / .direction-button /
+           .move-counter DOM it always built; the stylesheet puts each
+           one on the pixel box its painted key occupies. The arrow SVGs
+           ui.js still creates are hidden there rather than removed, so
+           ui.js needs no change.
+
+           #dock, #controls and #btnGo keep their ids: they are the
+           game's hooks for .dock-enter / .dock-away / [data-locked],
+           for buildControls() filling and emptying, and for GO.
+
+           The plate is an <img data-src> for the same reason the
+           question bar's is: a CSS url() is invisible to the
+           preloader, and a dock that slides up empty and then paints
+           its own buttons a beat later is worse than one that waits. -->
+      <div class="dock control-console" id="dock">
+        <img class="panel-art" data-src="assets/buttons%20panel.webp"
+             alt="" draggable="false">
+        <div class="controls" id="controls"></div>
+        <button class="go-button go" id="btnGo" type="button"
+                aria-label="Start aircraft movement">
+          <!-- the plane glyph and the word FLY are painted into the
+               plate; this is the accessible name and nothing else -->
+          <span>GO</span>
+        </button>
+      </div>
+
+      <!-- IDLE NUDGE — the supplied artwork, not a drawn substitute.
+           There was an inline SVG hand here; it was a stand-in and this
+           replaces it everywhere the nudge appears (the control dock and
+           every tappable beat of the lesson arc — see UI.handAt).
+
+           data-src, like every other image on the page: see the note on
+           the ocean layer at the top of this file. The fingertip sits at
+           37.4% across and 1.7% down the artwork, which is what the
+           offset in .hand is derived from — measured off the alpha
+           channel, not eyeballed. -->
+
+      <div class="hand" id="hand" hidden aria-hidden="true">
+        <img data-src="assets/handNudge.webp" alt="" draggable="false">
+      </div>
+    </div>
+
+    <!-- Start screen -->
+    <div class="screen screen-start" id="screenStart">
+      <img class="start-art" data-src="assets/start%20screen.webp" alt="Co-ordinate Geometry" draggable="false">
+      <!-- The bar sits exactly where the button will, so the reveal is a
+           swap in place rather than a layout shift. hidden until 100%. -->
+      <div class="play-slot">
+        <!-- A BAR AND NOTHING ELSE. No caption, no percentage: the
+             player is waiting, not reading, and a filling bar already
+             says everything either line said. The wording lives on
+             aria-label, so a screen reader still hears what is going
+             on and the screen stays wordless. -->
+        <div class="load-gauge" id="loadGauge" role="progressbar"
+             aria-label="Loading the airspace" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="load-gauge-track"><i id="loadGaugeFill"></i></div>
+        </div>
+        <button class="play-btn" id="btnPlay" type="button" aria-label="Play" disabled hidden>
+          <!-- ITEM 15: no "PLAY" label. The supplied artwork already
+               says press me; the word was a second label for the same
+               idea. The accessible name lives on the button instead. -->
+          <img data-src="assets/start%20button.webp" alt="" draggable="false">
+        </button>
+      </div>
+    </div>
+
+    <!-- Completion screen -->
+    <div class="screen screen-complete" id="screenComplete" hidden>
+      <div class="complete-card">
+        <p class="complete-kicker">AIR TRAFFIC CONTROL</p>
+        <h2 class="complete-title">MISSION COMPLETE</h2>
+        <p class="complete-line" id="completeLine">Two numbers can locate any point on the plane.</p>
+        <!-- the five skill outcomes the whole flow set out to teach -->
+        <ul class="outcomes">
+          <li>Moving left and right runs along the <strong>x-axis</strong>.</li>
+          <li>Moving up and down runs along the <strong>y-axis</strong>.</li>
+          <li>The two axes are perpendicular and meet at the <strong>origin</strong>.</li>
+          <li>A point&rsquo;s location is written in the order <span class="coord">(x, y)</span>.</li>
+          <li>The four quadrants each have their own sign pattern.</li>
+        </ul>
+        <div class="complete-actions">
+          <button class="btn btn-primary" id="btnPlayAgain" type="button">PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+
+    </div>
+
+  </div>
+</div>
+
+<!-- Supplied sound effects, transcoded to Ogg/Opus (see the note at the
+     foot of this file). Filenames contain spaces — and a trailing space
+     before the extension — so they are URL-encoded here.
+
+     preload="none" on all three: the loading bar fetches them itself and
+     swaps in a blob: URL, so leaving preload="auto" would download every
+     one of them twice. -->
+<audio id="sfxFly" src="sfx/airplane%20fly%20sound%20.ogg" loop preload="none"></audio>
+<audio id="sfxReached" src="sfx/airplane%20reached%20sound%20.ogg" preload="none"></audio>
+<!-- 5:01 of music, 7.2MB: deliberately NOT part of the blocking preload,
+     so the loading screen never waits on it. It streams and fades in. -->
+<audio id="sfxMusic" src="sfx/bg%20music.ogg" loop preload="none"></audio>
+
+<!-- ===================================================================
+     MEDIA FORMATS
+
+     Images are WebP, audio is Ogg/Opus. Chosen per asset rather than
+     uniformly, because the two kinds of artwork behave very differently:
+
+       background / start screen   lossy q82
+         Painted, fully opaque, mostly smooth gradient. Measured at
+         35.6-40.9 dB PSNR — and, more to the
+         point, the grid-line-vs-panel luma delta this project is built
+         around reads 62.05 off the WebP against 62.02 off the PNG, so
+         none of the art-direction work moved.
+
+       airplane / mountain / start button   LOSSLESS, -exact
+         Hard-edged cutouts with alpha. Lossy composited these at only
+         28-31 dB with errors up to 180/255 — visible fringing on an
+         outline. Lossless is still smaller than the PNG (70-77%) and is
+         verified BIT-IDENTICAL, which also protects the coastline traced
+         out of the mountain's alpha channel for the surf.
+         (-exact matters: without it cwebp rewrites RGB under
+         fully-transparent pixels, which is invisible but not identical.)
+
+     BROWSER SUPPORT
+       WebP       Chrome, Edge, Firefox, Safari 14+ — universal in
+                  practice, and the images are the whole visual world, so
+                  this is the load-bearing one.
+       Ogg/Opus   Chrome, Edge, Firefox, and Safari 17.4+ (March 2024).
+                  THIS IS THE NARROWER FLOOR: Safari 16 and earlier, and
+                  iOS before 17.4, get no sound. The game stays fully
+                  playable — every cue is guarded — but if that audience
+                  matters, restore the MP3s as a second <source> on each
+                  <audio> element and the browser will pick for itself.
+     =================================================================== -->
+<div id="rotateHint" hidden><p>Rotate your device<br><span>for the best flight deck view</span></p></div>
+
+<script src="js/preload.js?v=20260908l"></script>
+<script src="js/audio.js?v=20260908l"></script>
+<script src="js/voice.js?v=20260908l"></script>
+<!-- the PDF's words, verbatim; loaded before anything that speaks -->
+<script src="js/script.js?v=20260908l"></script>
+<script src="js/levels.js?v=20260908l"></script>
+<script src="js/grid.js?v=20260908l"></script>
+<script src="js/ui.js?v=20260908l"></script>
+<script src="js/lesson.js?v=20260908l"></script>
+<script src="js/intro.js?v=20260908l"></script>
+<script src="js/briefing.js?v=20260908l"></script>
+<script src="js/arrival.js?v=20260908l"></script>
+<script src="js/game.js?v=20260908l"></script>
+<!-- ===================================================================
+     STALE-REVISION ALARM
+
+     This exists because a question banner from three designs ago went on
+     painting itself over a stylesheet that contains not one line of it,
+     across several rounds of "it is still there" / "it is not in the
+     folder". Nothing in the source could produce it; the browser was
+     serving an older revision. A ?v= token cannot detect that, and a
+     no-cache header cannot fix what a service worker already holds.
+
+     So the page now checks ITSELF, two ways:
+
+       1. TOKEN — does the stylesheet the browser actually loaded carry
+          the same build as this document?
+       2. BEHAVIOUR — the question bar is a painted <img> with NO CSS
+          background and NO border. If #mission computes either, an old
+          stylesheet is in play, whatever the token says. That is the
+          check that catches the winged plaque.
+
+     And it removes the one cause a reload cannot: this project registers
+     no service worker, so ANY registration on this origin is stale by
+     definition and is unregistered here.
+     =================================================================== -->
+<script>
+(function () {
+  var build = (document.querySelector('meta[name=build]') || {}).content || '?';
+
+  /* no service worker is ever registered by this project, so anything
+     found here is a leftover intercepting requests and serving an old
+     revision regardless of ?v=. Clearing it fixes the next load. */
+  if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+    navigator.serviceWorker.getRegistrations().then(function (rs) {
+      if (!rs.length) return;
+      rs.forEach(function (r) { r.unregister(); });
+      console.warn('[build] removed ' + rs.length + ' stale service worker(s). ' +
+                   'RELOAD once more to get this revision.');
+    })['catch'](function () {});
+  }
+
+  function check() {
+    var m = document.getElementById('mission');
+    if (!m) return;
+    var c = window.getComputedStyle(m);
+    var painted = c.backgroundImage !== 'none' || parseFloat(c.borderTopWidth) > 0;
+    var link = document.querySelector('link[rel=stylesheet]');
+    var hit = link && /[?&]v=([A-Za-z0-9]+)/.exec(link.getAttribute('href'));
+    var css = hit ? hit[1] : '(none)';
+    console.log('[build] index.html ' + build + '  |  styles.css ' + css);
+    if (painted || css !== build) {
+      console.error('[build] STALE REVISION — this is NOT the current design.\n' +
+        (painted ? '  #mission has a CSS background/border; the current stylesheet gives it none.\n' : '') +
+        (css !== build ? '  stylesheet build ' + css + ' != document build ' + build + '\n' : '') +
+        '  Fix: DevTools > Application > Storage > "Clear site data", then reload.');
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', check);
+  else check();
+})();
+</script>
+</body>
+</html>

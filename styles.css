@@ -1,0 +1,2980 @@
+/* ============================================================
+   CO-ORDINATE GEOMETRY — Air Traffic Control
+   Design canvas: 1920 x 1080 (16:9), uniformly scaled.
+   ============================================================ */
+
+/* ===================================================================
+   LILITA ONE — the game's one typeface.
+
+   SELF-HOSTED, NOT LINKED. The project's rule is that nothing is
+   fetched from a third party at runtime, and a Google Fonts <link> is
+   two cross-origin round trips before a single word can be painted.
+   The two woff2 subsets live in assets/fonts and total 12KB, which is
+   less than a tenth of the start button's artwork.
+
+   `font-weight:400 900` IS DELIBERATE, and it is the one line here
+   worth understanding. Lilita One ships a single weight. The interface
+   asks for 700 and 900 in dozens of places, and a browser given a 400
+   face and a 900 request SYNTHESISES the bold — it smears the glyphs
+   sideways, which on a face this heavy turns to mud. Declaring the
+   range says "this file covers 400 through 900", so every one of those
+   requests is served by the real drawing and nothing is faked. The
+   hierarchy those weights used to carry is in size and colour anyway.
+
+   Licence: SIL Open Font License 1.1 (Juan Pablo del Peral, Huerta
+   Tipografica). Redistribution in a bundle like this is what the OFL
+   is for; the files are unmodified.
+   =================================================================== */
+@font-face{
+  font-family:"Lilita One";
+  font-style:normal;
+  font-weight:400 900;
+  font-display:swap;
+  src:url("assets/fonts/lilita-one-latin.woff2") format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,
+                U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,
+                U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@font-face{
+  font-family:"Lilita One";
+  font-style:normal;
+  font-weight:400 900;
+  font-display:swap;
+  src:url("assets/fonts/lilita-one-latin-ext.woff2") format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,
+                U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,
+                U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+:root{
+  /* palette */
+  --navy:#16375B;
+  --cream:#FFF0CC;
+  --cream-hi:#FFFBEF;
+  --orange:#F58A22;
+  --green:#48BE37;
+  --green-dk:#2F8E23;
+  --lime:#7BE034;
+
+  /* ---- THE CHART PALETTE ---------------------------------------------
+     Supplied art direction. The background hues carry alpha rather than
+     the flat hex they were given as, because the water's wrinkles have to
+     read through the plate — an opaque stop blocks them completely.
+
+     The palette names three line weights, so the chart draws three.
+     Measured worst case across the whole plate, over the ocean beneath:
+       minor   every integer                  delta  34
+       major   every fifth line               delta  65
+       axis    the x and y axes               delta 115
+     Only the axes clear the 100/255 floor, and that is the point: they
+     are what the lesson names. Fives earn their emphasis too — the
+     steppers stop at 5, so a learner counting a route counts in exactly
+     those blocks, and the major lines mark them out.                   */
+  --grid-bg: rgba(5, 78, 128, 0.66);        /* #054E80 */
+  --grid-bg-dark: rgba(4, 61, 105, 0.70);   /* #043D69 */
+  /* #05619A is a lighter hue than the base, so it carries more alpha to
+     sit at the same darkness — at 0.62 the top of the plate rose to luma
+     118 and the minor grid fell to a 26 delta there. */
+  --grid-bg-mid: rgba(5, 97, 154, 0.74);    /* #05619A */
+  --grid-bg-light: rgba(22, 127, 175, 0.20);/* #167FAF */
+
+  /* ONE GRID-LINE HUE. The supplied palette gave two — a minor at
+     rgba(83,175,197,.67) and a major at rgba(125,195,210,.87) — for a
+     two-tier grid. The grid is one tier now, so it takes one hue, and it
+     takes the BRIGHTER of the two: measured against the panel over the
+     artwork, the minor gives a luma delta of only 31.6/255 at its worst
+     row while the major gives 62.0. Going uniform therefore roughly
+     doubles the legibility of the lines that cover most of the chart,
+     instead of flattening everything down to the faintest tier.
+
+     Neither reaches the 100/255 floor this project set itself, and the
+     major cannot get there even at full opacity (71.4). Only the axis
+     hue #B7E7EF clears it, at 111.5 — see the note on #gridLines. */
+  --grid-line: rgba(125, 195, 210, 0.87);
+  --grid-axis: #B7E7EF;
+  /* THE AXIS STROKE, lifted off --grid-axis (which still tints the
+     ticks, arrowheads and spans) so the two lines through the origin
+     out-read the graticule on their own, before any glow is applied.
+     Measured the same way as everything above: 132.8 delta at the
+     plate's worst stop, against the axis hue's 114.9 and the one grid
+     hue's 62.0. It is the only stroke on the chart with real headroom
+     over the 100/255 floor, which is right — it is the only stroke the
+     learner is asked to find. */
+  --grid-axis-line: #DCF4F9;
+  --grid-border: #559DB8;
+  --grid-glow: rgba(125, 211, 229, 0.30);
+
+  /* GOLD MEANS "THE AIRCRAFT CROSSED THIS", and it means nothing else
+     on the chart. Everything up here is some value of blue — the water,
+     the plate, the graticule, the axes, the flown route — so one warm
+     hue, used for exactly one idea, is found instantly and can never be
+     confused with the furniture it is drawn over.
+
+     The idea it carries is the lesson's whole first move: three spaces
+     right is three LINES CROSSED, and these tokens are what light them.
+     They were briefly on the axis arrowheads instead, which spent the
+     colour on chart furniture that is never the answer to anything —
+     the arrowheads are back to the axis hue below. */
+  --cross-gold: #FFD34A;
+  --cross-gold-hi: #FFF0B8;
+  --cross-glow: rgba(255, 190, 45, .85);
+
+  /* ---- THE CONTROL DOCK ----------------------------------------------
+     DOWN is the one direction the palette did not name, so it keeps the
+     coral it already had — the only hue left unclaimed by RIGHT, LEFT,
+     UP and GO. Say the word if you want a specific value.              */
+  --dock-bg: #0E1B31;
+  --dock-2: #2E4463;
+  --dock-rim: #44769C;
+
+  /* ---- SEMANTIC vs DIRECTION -----------------------------------------
+     The four direction hues (orange 30deg, green 112, purple 264, coral 0)
+     plus GO's lime (95) already occupy most of the wheel, and the ocean
+     owns cyan (190). Rather than hunt for unused hues and lose the
+     universal "green = right, amber = try again" reading, the system
+     separates by PLACE:
+
+        direction hues  ->  the control dock only, never on the field
+        semantic hues   ->  the field only, never on the dock
+
+     They can never be seen in the same surface, so there is no ambiguity.
+     The values below are also visibly lighter and yellower than their
+     dock counterparts, so they do not read as the same token.
+     Before this, "success" literally reused LEFT/GO green and "retry"
+     reused DOWN coral.                                                  */
+  --ok:#A8F05A;         /* field: target reached      */
+  --ok-ring:#D6FFA8;
+  --retry:#FFC24D;      /* field: not there yet        */
+  --retry-ring:#FFE0A3;
+
+  /* grid ink — an air-traffic navigation field, not graph paper.
+     The whole field is drawn faint; the charted quadrants get a second
+     pass on top, so together they land near the target opacity. */
+  /* GRID INK — solid white lines, no shadow.
+     Thin lines lose most of their contrast to antialiasing (a 1.6px line
+     lands on ~1.3 device pixels and gets smeared across two), so these
+     are wide and fully opaque. Being opaque is also what keeps them clear
+     of the panel tint behind them: measured line-vs-panel luma delta is
+     116/255 with nothing else helping. */
+  /* darkness of the gameplay panel — the one number to turn if the grid
+     needs to read harder (raise) or the ocean brighter (lower) */
+
+  /* shape */
+  --ui-radius:16px;
+  --ui-radius-lg:22px;
+  /* ---- DEPTH ----------------------------------------------------------
+     One shadow scale, one rim rule, applied everywhere. Every shadow is
+     the same hue (the ocean's shadow, 200deg) so nothing reads as lit by
+     a different sun. Rim = a 1px inner highlight on the top edge only.  */
+  /* ---- THE CONTROL DOCK'S OWN PALETTE ------------------------------
+     Scoped to the dock on purpose. The game-wide --cream and --navy are
+     used by the mission strip, the completion card and the idle hand,
+     so redefining THOSE to hit this brief's values would repaint half
+     the game; the redesign is meant to be the bottom bar and nothing
+     else. Hence a parallel --ctl-* set. Every colour below appears
+     exactly once — the buttons all read their hues through --c-top /
+     --c-main / --c-bottom / --c-edge, which each .ctrl[data-dir] sets. */
+  --ctl-cream:      #FFF5D8;
+  --ctl-cream-hi:   #FFFBEA;
+  /* Nothing reads this any more — the console's scalloped hem went
+     with the navy-and-gold edge that replaced it. Kept because it is
+     the panel's bottom-edge cream and the value is worth not
+     re-deriving if that edge is ever wanted back. */
+  --ctl-cream-lo:   #E2CFA1;
+  --ctl-cream-rim:  #E5D3A9;
+  --ctl-well:       #FFE7B3;   /* inside the number capsule            */
+  --ctl-well-rim:   #C8AF7C;
+  --ctl-navy:       #123A63;   /* text on cream                        */
+  --ctl-ink:        #FFFDF4;   /* text on colour                       */
+
+  --right-top:#FFB33C; --right-main:#FF961F; --right-bottom:#F27B0D; --right-edge:#D76005;
+  --left-top: #A9E446; --left-main: #75C42B; --left-bottom: #54A91D; --left-edge: #3D8615;
+  --up-top:   #AC64E9; --up-main:   #8840CE; --up-bottom:   #7028B5; --up-edge:   #57218F;
+  --down-top: #50BCEF; --down-main: #2198DA; --down-bottom: #087BC5; --down-edge: #0866A5;
+  --go-top:   #32D6D7; --go-main:   #12B7C5; --go-bottom:   #078CA7; --go-edge:   #08799B;
+
+  /* The controls share the one face. This token is kept — every dock
+     label, gauge and pill reads it — so the control chrome can still be
+     given its own face later without touching a hundred rules. */
+  --font-ctl:var(--font);
+
+  --sh-1:0 2px 6px rgba(8,45,70,.16);                    /* sits on      */
+  --sh-2:0 6px 16px rgba(8,45,70,.20);                   /* lifts off    */
+  --sh-3:0 14px 34px rgba(8,45,70,.26);                  /* floats above */
+  --ui-shadow:var(--sh-2);
+  --ui-shadow-lg:var(--sh-3);
+  --ui-stroke:rgba(22,55,91,.90);
+
+  /* motion */
+  --t-hover:165ms;
+  --t-press:110ms;
+  --t-panel:260ms;
+  --t-cell:640ms;
+  --ease-out:cubic-bezier(.22,.85,.30,1);
+  --ease-io:cubic-bezier(.45,.05,.30,1);
+
+  /* ---- TYPE ----------------------------------------------------------
+     ONE FACE, EVERYWHERE: Lilita One, bundled with the game rather than
+     linked (see the @font-face block at the top of this file). It is a
+     display face doing text work, which is a deliberate choice for a
+     screen whose longest sentence is eight words — nothing here is read
+     at length, and the chunky drawing matches the artwork it sits on.
+
+     The old stack is kept behind it as a fallback for the seconds
+     before the font arrives, and for the glyphs outside its subsets.
+     --font-num stays a separate token even though it now resolves to
+     the same family: the digits on the chart are the one thing that
+     might genuinely want a different face, and this is where that
+     decision would be made.                                            */
+  --font:"Lilita One","Avenir Next","Segoe UI Variable Display","Segoe UI",
+         system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --font-num:"Lilita One","Avenir Next","Segoe UI Variable Display",
+             system-ui,sans-serif;
+
+  /* one scale, ratio ~1.27, in design px on the 1920x1080 canvas */
+  --fs-hero:60px;   /* MISSION COMPLETE                */
+  --fs-lg:30px;     /* mission instruction, callouts   */
+  --fs-md:23px;     /* mission sub-line, buttons       */
+  --fs-sm:21px;     /* control labels                  */
+  /* --fs-xs and --tracking-label went with the mission pill, the only
+     thing that read them. The two kickers left on the screen carry
+     their own hand-tuned size and tracking (15px/.18em on the load
+     gauge, 20px/.22em on the completion card), so folding them into a
+     token would change the design rather than tidy it. */
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#0b2d40}
+body{
+  font-family:var(--font);
+  /* Belt and braces with the @font-face weight range above: no
+     synthetic bold, no synthetic italic, anywhere. */
+  font-synthesis:none;
+  -webkit-font-smoothing:antialiased;
+  color:var(--navy);
+  overscroll-behavior:none;
+  touch-action:manipulation;
+}
+img{user-select:none;-webkit-user-drag:none}
+button{font-family:inherit}
+
+#app{position:fixed;inset:0;display:grid;place-items:center}
+
+/* ---------------- STAGE ---------------- */
+.stage{
+  position:absolute;left:50%;top:50%;
+  width:1920px;height:1080px;
+  transform-origin:50% 50%;
+  transform:translate(-50%,-50%) scale(var(--s,1));
+  overflow:hidden;
+  background:#2BC4E4;
+  box-shadow:0 24px 70px rgba(0,0,0,.45);
+}
+.layer{position:absolute;inset:0}
+/* strict rendering order (requirement 24)
+
+   THE CHART GOES UNDER THE COASTLINE, NOT OVER IT. The field used to sit
+   at 5, above the terrain at 3, and the result was the grid and the
+   panel's top two corners painting straight across the islands — the
+   headlands came out looking washed over and vaguely out of focus,
+   because a translucent plate and a graticule were sitting on top of
+   them. The chart-veil's own comment has always claimed the opposite
+   ("the chart appears to tuck under the coastline"); it was describing
+   an intent this list did not deliver.
+
+   Field below terrain fixes it, and the clouds can stay above the
+   islands — where the two standing cloud masses need to be — because
+   .layer-clouds is masked to fade out entirely by y=148, the panel's top
+   edge. They cannot reach the chart to drift over it. That mask is what
+   makes this order possible at all; do not remove it without moving the
+   clouds back under the field. */
+.layer-bg{z-index:0}
+.layer-water{z-index:1}
+.chart-veil{z-index:2}
+.layer-field{z-index:3}
+.layer-terrain{z-index:4}
+.layer-clouds{z-index:5}
+.layer-runway{z-index:6}
+.layer-cine-back{z-index:8}
+.plane-holder{z-index:9}
+.layer-cine{z-index:10}
+/* THE ARRIVAL'S CROSSING, and only that. The aircraft flies from the
+   end of the runway to its station on the chart in full view, while the
+   closing veil dissolves one into the other around it — so for that one
+   stretch it has to paint ABOVE the veil rather than under it. At its
+   normal 9 it would be crossing behind a 0.92 wash and none of the move
+   would be seen. js/arrival.js puts this on at the CROSS beat and takes
+   it off when the veil is removed, never in between. */
+.plane-holder.above-veil{z-index:11}
+/* AND IT NEEDS AN EDGE UP THERE. The veil is a near-white wash at its
+   0.92 peak and the aircraft is a white aircraft, so lifted over it the
+   crossing was legible everywhere except the frames that matter most —
+   the arrival on the point, which is where the veil is at full strength.
+   The lifted shadow stays for the depth and a tight dark halo goes under
+   it purely to draw an edge: 3px of blur reads as a rim rather than as a
+   glow, and it leaves with the class the moment the veil does.
+
+   An ID beats two classes on its own, so this has to be written as
+   .plane-holder.above-veil #plane to get past the plain #plane filter
+   rather than as a class on the image. */
+.plane-holder.above-veil #plane{
+  filter:drop-shadow(0 10px 13px rgba(8,50,80,.38))
+         drop-shadow(0 0 3px rgba(11,42,71,.60));
+}
+.layer-brief{z-index:12}
+.layer-ui{z-index:20}
+/* .question-wrapper carries the layer now, and the speaker has to sit
+   ABOVE the bar it overlaps — a z-index here beat the speaker's own and
+   the button ended up painted behind the panel. */
+.question-wrapper{z-index:20}
+/* .question-bar was the layer for the artwork BEFORE this one and has
+   matched nothing since; the plate's own layer is .game-question-panel. */
+.dock{z-index:21}
+.hand{z-index:24}
+.screen{z-index:30}
+
+/* ---------------- LAYER 1 : living water ----------------
+   Everything here is an overlay that drifts *above* the artwork, so
+   background.webp is never scaled, warped or moved. With the chart now a
+   near-opaque plate, this reads mostly AROUND the panel rather than
+   through it — which is what makes the chart a chart. */
+.layer-water{pointer-events:none;overflow:hidden}
+.layer-water > *{position:absolute;will-change:transform,opacity;backface-visibility:hidden}
+
+/* slow ocean swell: wide, heavily blurred bands rolling through */
+.swell{
+  inset:-25%;
+  opacity:.10;
+  mix-blend-mode:soft-light;
+  filter:blur(26px);
+  background-image:repeating-linear-gradient(8deg,
+      rgba(255,255,255,0) 0 90px,
+      rgba(255,255,255,.95) 130px,
+      rgba(255,255,255,0) 170px,
+      rgba(255,255,255,0) 260px);
+  animation:swellRoll 34s linear infinite;
+}
+
+/* ---------------- LAYER 4 : cloud cover over the headlands ---------- */
+.layer-clouds{
+  pointer-events:none;overflow:hidden;
+  /* Clouds sit ABOVE the terrain, so they genuinely veil the islands and
+     soften the grid where it crosses the land. They are masked to the two
+     headlands (measured land mass centres: 123,114 and 1799,100) and fade
+     to nothing well before the open chart — because a bright cloud
+     between the panel and the grid drops the grid's line contrast from
+     108 to 43. Outside these two pools there is no cloud at all. */
+  -webkit-mask-image:
+    radial-gradient(420px 320px at 122px 96px,#000 30%,rgba(0,0,0,0) 100%),
+    radial-gradient(420px 320px at 1800px 84px,#000 30%,rgba(0,0,0,0) 100%);
+  mask-image:
+    radial-gradient(420px 320px at 122px 96px,#000 30%,rgba(0,0,0,0) 100%),
+    radial-gradient(420px 320px at 1800px 84px,#000 30%,rgba(0,0,0,0) 100%);
+  -webkit-mask-composite:source-over;
+  mask-composite:add;
+}
+
+/* two caustic meshes drifting at different angles. Each translation is an
+   exact multiple of its gradient period, so the loop is seamless. */
+.caustic{inset:-16%;mix-blend-mode:screen}
+.caustic-a{
+  opacity:.09;
+  filter:blur(6px);
+  background-image:repeating-linear-gradient(28deg,
+      rgba(255,255,255,0) 0 30px,
+      rgba(255,255,255,.9) 36px,
+      rgba(255,255,255,0) 42px,
+      rgba(255,255,255,0) 74px);
+  animation:driftA 27s linear infinite;
+}
+.caustic-b{
+  opacity:.07;
+  filter:blur(11px);
+  background-image:repeating-linear-gradient(-34deg,
+      rgba(255,255,255,0) 0 38px,
+      rgba(255,255,255,.85) 46px,
+      rgba(255,255,255,0) 54px,
+      rgba(255,255,255,0) 96px);
+  animation:driftB 37s linear infinite;
+}
+
+/* a single broad highlight sweeping slowly across the surface */
+.glint{
+  top:-30%;bottom:-30%;left:-60%;width:60%;
+  opacity:.08;
+  mix-blend-mode:screen;
+  filter:blur(34px);
+  background:linear-gradient(100deg,rgba(255,255,255,0),rgba(255,255,255,.9) 50%,rgba(255,255,255,0));
+  animation:glintSweep 23s cubic-bezier(.55,0,.45,1) infinite;
+}
+
+
+@keyframes swellRoll{from{transform:translate3d(0,0,0)}to{transform:translate3d(36.2px,-257.5px,0)}}
+@keyframes driftA{from{transform:translate3d(0,0,0)}to{transform:translate3d(34.7px,-65.3px,0)}}
+@keyframes driftB{from{transform:translate3d(0,0,0)}to{transform:translate3d(-53.7px,-79.6px,0)}}
+@keyframes glintSweep{
+  0%{transform:translate3d(0,0,0);opacity:0}
+  12%{opacity:.10}
+  88%{opacity:.10}
+  100%{transform:translate3d(300%,0,0);opacity:0}
+}
+
+/* ---------------- LAYER 3 : the gameplay panel ----------------
+   A transparent chart laid on deeper water. Every colour here is sampled
+   from the supplied artwork, not chosen against a neutral:
+
+     panel tint  #08495C  the ocean's own deepest hue (measured #1EBEEB,
+                          hue 193 deg) pushed down to 36% value. At 26%
+                          over the water the composite is #23AECC, hue
+                          191, sat .83 - the same hue family as the ocean,
+                          so it reads as depth rather than as a card.
+     neatline    #F2F3EF  the white of the surf line around the islands.
+
+   Rejected: the islands' shadow green #095842 (drags the panel toward
+   green, hue 187, and costs 4.5 luma of grid contrast).
+
+   No blur: backdrop-filter and a blurred duplicate layer each made WebKit
+   drop the grid and HUD on roughly a fifth of frames.
+
+   Sits UNDER the terrain, so mountain.webp is never tinted. Its top edge
+   is hidden behind both headlands (the islands are opaque to x=227 at
+   y=148), so the chart appears to tuck under the coastline. The matching
+   rounded clip is #panelClip in index.html; the rect mirrors
+   CG.CHART.rect in js/levels.js. */
+.chart-veil{
+  position:absolute;
+  /* geometry is set by grid.js: the panel tracks the charted area so it
+     unfolds with the plane (square -> rectangle -> square). These are
+     only the first-paint values, before the first setStage. */
+  left:586px;top:160px;width:748px;height:748px;
+  pointer-events:none;
+  border-radius:28px;
+  /* deep water, lighter where the light falls at the bottom, with the
+     supplied rim and its glow */
+  background:
+    radial-gradient(130% 105% at 50% 118%,
+      var(--grid-bg-light) 0%, rgba(22,127,175,0) 58%),
+    linear-gradient(180deg,
+      var(--grid-bg-mid) 0%, var(--grid-bg) 52%, var(--grid-bg-dark) 100%);
+  border:2.5px solid var(--grid-border);
+  box-shadow:
+    0 0 34px 2px var(--grid-glow),
+    inset 0 0 46px 8px rgba(3,40,70,.42),
+    inset 0 1px 0 rgba(183,231,239,.26),
+    var(--sh-2);
+}
+/* The panel carried two drifting caustic bands so the water's motion
+   would read on the chart. They read as large translucent squares
+   sliding across the grid instead, so they are gone: the plate is
+   translucent (26-34% of the ocean shows through), and the ocean's own
+   swell and caustics beneath it supply the movement without anything
+   sliding over the graticule. */
+
+/* map neatline:/* map neatline: a hairline rule set in from the outer rule, the way a
+   chart plate is framed. No corner ticks - the top two corners are
+   provably behind the islands, so ticks would only show on the bottom
+   two and read as an error. */
+.chart-veil::before{
+  content:"";position:absolute;inset:7px;
+  border:1px solid rgba(183,231,239,.20);
+  border-radius:21px;
+}
+
+/* ---------------- LAYER 2 : terrain (always static) ---------------- */
+.layer-terrain{pointer-events:none}
+.mtn{position:absolute;width:404px;height:auto;filter:drop-shadow(0 12px 26px rgba(8,45,70,.26))}
+.mtn-l{left:-84px;top:-104px}
+.mtn-r{right:-92px;top:-118px;transform:scaleX(-1) rotate(4deg)}
+
+/* ---------------- shore break ----------------
+   The surf sits in the terrain layer AFTER the two island images, so the
+   foam washes over the edge of the land the way a real wave does, and it
+   inherits exactly the same placement and mirroring as the artwork — one
+   transform for both, so they can never drift apart. */
+.surf{
+  position:absolute;
+  width:404px;height:427px;
+  overflow:visible;
+  pointer-events:none;
+}
+.surf-l{left:-84px;top:-104px}
+.surf-r{right:-92px;top:-118px;transform:scaleX(-1) rotate(4deg)}
+.surf-band{
+  fill:none;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  will-change:transform,opacity;
+}
+/* three bands, staggered so one is always arriving as another retreats */
+.sb-1{
+  stroke:#FFFFFF;stroke-width:7;
+  filter:blur(2.5px);
+  animation:surfWash 7200ms ease-in-out infinite;
+}
+.sb-2{
+  stroke:#DFF7FF;stroke-width:12;
+  filter:blur(6px);
+  animation:surfWash 7200ms ease-in-out infinite -2400ms;
+}
+.sb-3{
+  stroke:#BFEEFF;stroke-width:19;
+  filter:blur(11px);
+  animation:surfWash 7200ms ease-in-out infinite -4800ms;
+}
+/* the wave surges up the beach, thins, then draws back out to sea.
+   The offset runs along the coast's outward normal, which for this
+   island points down and to the right. */
+@keyframes surfWash{
+  0%   {opacity:0;   transform:translate(19px,19px)}
+  14%  {opacity:.92}
+  46%  {opacity:.62; transform:translate(0,0)}
+  72%  {opacity:.24; transform:translate(9px,9px)}
+  100% {opacity:0;   transform:translate(19px,19px)}
+}
+
+/* ---------------- LAYER 2b : drifting clouds ----------------
+   Soft top-down puffs built from three blurred blobs each. Swap in real
+   cloud PNGs by putting an <img> inside .cloud and deleting the .cloud i
+   rules below. */
+.layer-clouds{
+  pointer-events:none;overflow:hidden;
+  /* Clouds are confined to the sky band above the chart and fade out
+     completely by y=148, the panel's top edge. Measured reason: a bright
+     cloud drifting under the panel lifts the water beneath it, and the
+     grid's line-vs-panel contrast collapses from 108 to 74 - below the
+     100 floor. Fading them out before the chart costs nothing and keeps
+     them bright where they can be seen. */
+  -webkit-mask-image:linear-gradient(to bottom,#000 0,#000 84px,rgba(0,0,0,0) 148px);
+  mask-image:linear-gradient(to bottom,#000 0,#000 84px,rgba(0,0,0,0) 148px);
+}
+.cloud{
+  position:absolute;
+  width:440px;height:186px;
+  will-change:transform;
+  filter:drop-shadow(0 10px 22px rgba(8,45,70,.16));
+}
+.cloud i{
+  position:absolute;border-radius:50%;
+  background:radial-gradient(60% 60% at 42% 34%,rgba(255,255,255,.96),rgba(255,255,255,.62) 62%,rgba(255,255,255,0) 78%);
+}
+.cloud i:nth-child(1){left:0;top:26%;width:56%;height:74%}
+.cloud i:nth-child(2){left:28%;top:0;width:52%;height:100%}
+.cloud i:nth-child(3){left:58%;top:22%;width:44%;height:70%}
+
+/* three drifting banks: masked to the headlands, so each one appears as
+   it reaches a coast and thins out again over open water */
+.cloud-1{top:6px;   opacity:.50;--cs:1.14;animation:cloudDrift 104s linear infinite}
+.cloud-2{top:88px;  opacity:.40;--cs:.88; animation:cloudDrift 140s linear infinite -52s}
+.cloud-3{top:-46px; opacity:.44;--cs:1.02;animation:cloudDrift 118s linear infinite -78s}
+@keyframes cloudDrift{
+  from{transform:translateX(-420px) scale(var(--cs,1))}
+  to{transform:translateX(1980px) scale(var(--cs,1))}
+}
+
+/* Two standing cloud masses parked over the headlands, breathing in
+   place. Centred on the measured land mass, and translucent enough that
+   the island still reads as an island through them. Opacity here is the
+   lever: raise for more cover, lower to show more of the coastline. */
+.cloud-peak-l{left:-90px;  top:-58px; opacity:.66;--cs:1.30;animation:cloudFloat 46s ease-in-out infinite}
+.cloud-peak-r{right:-96px; top:-70px; opacity:.62;--cs:1.22;animation:cloudFloat 54s ease-in-out infinite -18s}
+@keyframes cloudFloat{
+  0%,100%{transform:translate(0,0)          scale(var(--cs,1))}
+  50%    {transform:translate(30px,10px)    scale(var(--cs,1))}
+}
+
+/* ---------------- LAYERS 3-6 : field svg ---------------- */
+.layer-field{
+  position:absolute;inset:0;width:100%;height:100%;
+  pointer-events:none;
+  transition:opacity 420ms var(--ease-out);
+}
+/* ONE LINE, ONE WEIGHT, ONE GLOW.
+
+   Widths are in design px and do NOT scale with the chart zoom
+   (vector-effect: non-scaling-stroke), so the grid keeps the same weight
+   in every stage. 2.2 sits between the old faint tier (2) and the old
+   heavy one (2.6): every line is now a little more present than most
+   lines used to be, without the total ink on screen going up much.
+
+   THE GLOW IS TWO SHADOWS, NOT THREE. Chained drop-shadows are not
+   additive — each one operates on the previous one's OUTPUT, so a third
+   was blooming the second's bloom. That compounding, on top of three
+   different line weights, is what read as several different glows
+   instead of one. A tight halo that thickens the line and a soft bloom
+   that lifts it off the plate is the whole effect. */
+#gridLines line{stroke:var(--grid-line);stroke-width:2.2}
+/* ITEM 16 — THE GRATICULE NO LONGER GLOWS. Only the two axes do.
+
+   This reverses an earlier instruction to give every grid line the same
+   glow: that made the grid uniform, which it still is in colour and
+   weight, but it also meant thirteen to forty-two blooming lines
+   competing with the two that carry the lesson. The axes are the
+   subject; the graticule is the paper it is drawn on. */
+#gridLines{filter:none}
+/* ===================================================================
+   ITEM 16 — THE SPAN THE AIRCRAFT COVERED
+
+   Drawn on the axis itself, from the origin out to where it went, with
+   a pip on every integer it crossed and an arrowhead at the far end.
+   The pips arrive in sequence, so the count is read in the order the
+   aircraft flew it rather than appearing all at once.
+   =================================================================== */
+/* Gold here too, and for the same reason: this measures ground the
+   aircraft actually covered. White read as "a line has been drawn on
+   the chart"; gold reads as "this is the bit you just flew". */
+/* GOLD AT THE FRONT ONLY.
+   The span the aircraft covered used to be gold along its whole length,
+   arrowhead and pips included, which spent the chart's one warm colour
+   on the part that has already happened. The line and the pips are the
+   TRAIL — behind the aircraft — so they take the chart's own light
+   blue; the arrowhead is the FRONT, the direction of travel, and it
+   keeps the gold. One warm mark, at the end that means something. */
+.axis-span-line{
+  fill:none;stroke:var(--grid-axis-line);stroke-width:6;stroke-linecap:round;
+  filter:drop-shadow(0 0 6px var(--grid-glow)) drop-shadow(0 0 16px rgba(155,233,255,.55));
+  animation:spanDraw 520ms var(--ease-out) both;
+}
+@keyframes spanDraw{from{opacity:0}to{opacity:1}}
+.axis-span-head{
+  fill:var(--cross-gold);
+  filter:drop-shadow(0 0 7px var(--cross-glow));
+  animation:spanDraw 520ms var(--ease-out) 200ms both;
+}
+.axis-pip{
+  /* trail, not front: light like the line it sits on */
+  fill:#F2FCFF;stroke:rgba(14,39,64,.62);stroke-width:2.5;
+  filter:drop-shadow(0 0 6px var(--grid-glow));
+  transform-box:fill-box;transform-origin:center;
+  animation:pipIn 300ms var(--ease-out) both;
+}
+@keyframes pipIn{
+  0%  {opacity:0;transform:scale(.4)}
+  70% {opacity:1;transform:scale(1.25)}
+  100%{opacity:1;transform:scale(1)}
+}
+
+/* If you want the 100/255 floor met, this is the one line to change:
+   stroke:var(--grid-axis) at full opacity measures 111.5. It costs the
+   graticule its recession — every line would then be as bright as the
+   axes are, and the aircraft and target would have to fight it. */
+/* THE AXES. Up from the first mission, because the aircraft parks on
+   the origin and the two lines running out of it are the whole point.
+   They out-read the graticule on four counts at once — a brighter
+   stroke, nearly twice the weight, a real glow, and arrowheads — so
+   there is never any question which two lines are the axes. The
+   graticule stays flat and even underneath (#gridLines has no filter);
+   contrast is made by lifting these, not by dimming those. */
+#axes,#ticks,#axisEnds{opacity:0;transition:opacity 620ms var(--ease-out)}
+#axes.axes-shown,#ticks.axes-shown,#axisEnds.axes-shown{opacity:1}
+#axes line{stroke:var(--grid-axis-line);stroke-width:4.6;stroke-linecap:round;transition:stroke 340ms,stroke-width 340ms}
+/* Two shadows, never three: chained drop-shadows blur the previous
+   one's output, so a third blooms a bloom rather than adding light.
+   One tight halo to thicken the line, one wide one to sit it in the
+   water. */
+#axes{
+  filter:
+    drop-shadow(0 0 5px #FFFFFF)
+    drop-shadow(0 0 20px var(--grid-glow));
+}
+/* the voice is naming this axis right now: it goes white, thickens, and
+   blooms, so there is no doubt which line is being talked about.
+
+   Drawn as an overlay in #axisHot rather than as a state on the axis
+   itself — see highlightAxis() in grid.js for why. Geometry is fixed;
+   only opacity moves. */
+#axisHot{pointer-events:none}
+#axisHot line{
+  stroke:#FFFFFF;stroke-width:7.2;
+  opacity:0;
+  filter:drop-shadow(0 0 6px #B7E7EF) drop-shadow(0 0 18px var(--grid-glow));
+  transition:opacity 240ms var(--ease-out);
+}
+#axisHot line.on{animation:axisNamed 1600ms var(--ease-io) infinite}
+@keyframes axisNamed{0%,100%{opacity:.45}50%{opacity:1}}
+#ticks line{stroke:var(--grid-axis);stroke-width:2.8;stroke-linecap:round}
+#ticks{filter:drop-shadow(0 0 5px var(--grid-glow)) drop-shadow(0 0 12px var(--grid-glow))}
+/* THE ARROWHEADS ARE FURNITURE, and they are dressed as furniture.
+
+   They were gold and pulsing for one revision. That was the wrong place
+   to spend the chart's only warm colour: an arrowhead marks where the
+   airspace keeps going, which is true all the time and is never the
+   answer to anything. Gold now means "the aircraft crossed this" and
+   nothing else — see --cross-gold.
+
+   What they keep from that revision is being larger, and a navy rim so
+   their shape holds against the pale axis line running underneath them.
+   When they do arrive — all four together, with the fourth quadrant —
+   they are visible, and quiet. */
+#axisEnds path{
+  fill:var(--grid-axis);
+  stroke:rgba(16,48,80,.55);stroke-width:2.5;stroke-linejoin:round;
+  paint-order:stroke fill;         /* the rim goes UNDER, so the head keeps its size */
+  transition:opacity 420ms var(--ease-out);
+}
+#axisEnds{filter:drop-shadow(0 0 6px var(--grid-glow)) drop-shadow(0 0 14px var(--grid-glow))}
+#axisEnds text{font:700 30px var(--font);fill:var(--cream);opacity:0;transition:opacity 420ms}
+
+
+.axis-num,.reveal-num{
+  /* ONE SIZE ON SCREEN AT EVERY STAGE. These sit inside #chart's
+     scale(k), so the declared size is divided by k to cancel it out —
+     32 here means 32 stage px whether the cell is 116 or 45. Before
+     this the same rule rendered at 29px in stage 1 and 11px in stage 3.
+     --k is published by apply() in grid.js and defaults to 1 so the
+     numerals are still sane before the first stage is applied. */
+  font-weight:800;
+  font-size:calc(32px / var(--k, 1));
+  line-height:1;
+  font-family:var(--font);
+  fill:var(--cream);
+  /* the halo has to cancel the scale too, or it thickens as the chart
+     zooms out and swallows the digit it is meant to lift off the grid */
+  stroke:rgba(14,39,64,.66);stroke-width:calc(5px / var(--k, 1));
+  paint-order:stroke fill;
+  text-anchor:middle;dominant-baseline:middle;
+}
+#axisNums{
+  opacity:0;transition:opacity 520ms var(--ease-out);
+  filter:drop-shadow(0 0 6px var(--grid-glow)) drop-shadow(0 0 14px var(--grid-glow));
+}
+#axisNums.shown{opacity:1}
+/* the origin's 0 sits on the diagonal between the two axes, so it wants
+   slightly less weight than the counting numerals either side of it */
+.axis-zero{opacity:.88}
+/* stage 3 packs 22 columns in: at that spacing a two-digit label is
+   wider than one cell, so the odd ones step aside for the even ones */
+#axisNums.thin-x text[data-axis="x"][data-v$="1"],
+#axisNums.thin-x text[data-axis="x"][data-v$="3"],
+#axisNums.thin-x text[data-axis="x"][data-v$="5"],
+#axisNums.thin-x text[data-axis="x"][data-v$="7"],
+#axisNums.thin-x text[data-axis="x"][data-v$="9"]{display:none}
+/* COUNTED ON, one tick at a time — see countNumbersOn() in grid.js. The
+   group is shown outright and each number fades itself in on a delay
+   set from its own value, so 1 and -1 arrive together, then 2 and -2,
+   and the count reads outwards from the origin in both directions at
+   once. transform-box is what makes the scale grow each numeral about
+   its own centre rather than about the chart's origin. */
+#axisNums.counting{opacity:1;transition:none}
+#axisNums.counting text{
+  opacity:0;
+  transform-box:fill-box;transform-origin:center;
+  animation:numTick 380ms var(--ease-out) forwards;
+  animation-delay:var(--d,0ms);
+}
+@keyframes numTick{
+  0%  {opacity:0;transform:scale(.62)}
+  70% {opacity:1;transform:scale(1.16)}
+  100%{opacity:1;transform:scale(1)}
+}
+/* gentle: opacity 0 -> 1, scale .85 -> 1, ~190ms (requirement 8) */
+/* the deck's chip: dark rounded plate, white numeral, popped on */
+.reveal-num-chip{animation:numPop 190ms var(--ease-out) both}
+/* A CREAM READOUT WITH DARK INK, not a dark chip with white ink.
+   It matches the counters on the console deliberately: those are the
+   numbers the child entered, these are the same numbers appearing on
+   the axis, and reading as one family is the whole point. Light-on-dark
+   also has the better of it here — the grid plate is deep blue, so a
+   pale face carries far more contrast than a charcoal one did. */
+.reveal-chip{
+  fill:url(#chipFace);
+  stroke:#E4C579;
+  stroke-width:calc(2.5px / var(--k, 1));
+}
+.reveal-num-chip{filter:url(#chipLift)}
+.reveal-num-chip .reveal-num{
+  /* near-black rather than pure #000: it sits in the same family as the
+     console's readout ink and does not go harsh against warm cream */
+  fill:#16233D;stroke:none;font-weight:900;
+  font-size:calc(27px / var(--k, 1));
+  text-anchor:middle;dominant-baseline:central;
+}
+.num-hot{
+  animation:numHot 900ms var(--ease-out);
+  filter:drop-shadow(0 0 9px rgba(255,243,196,.95));
+}
+@keyframes numPop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+@keyframes numHot{
+  0%  {fill:var(--cream);transform:scale(1)}
+  25% {fill:#FFFFFF;stroke:rgba(245,138,34,.95);transform:scale(1.34)}
+  60% {transform:scale(1.08)}
+  100%{fill:var(--cream);transform:scale(1)}
+}
+.reveal-num-chip,.num-hot,.num-lit{transform-box:fill-box;transform-origin:center}
+
+/* ---- THE NUMBER THE SENTENCE IS ABOUT ----------------------------
+   "The point is 2 units to the right" is a statement about one
+   number, and that number is already printed on the axis at the foot
+   of the strip that measures it. So the numeral is what lights.
+
+   It used to be pulseLine(): the entire grid line at that coordinate,
+   gold, across the full width of the chart. Two things wrong with it.
+   A chart-wide rule over-claims — it lights fourteen columns of
+   airspace the sentence never mentions — and gold is already the
+   axis-span colour, so it crossed both measurement strips wearing the
+   colour of a third statement.
+
+   The lit numeral takes its own strip's colour: green for the x
+   measurement, blue for the y, matching .measure-x / .measure-y and
+   their "n units" captions. Strip, caption and axis number are one
+   fact and now look like one.
+
+   .num-hot is the one-shot pop for a number ARRIVING. This is a held
+   state — it stays lit for as long as the sentence naming it. */
+#axisNums text.num-lit{
+  animation:numLit 1500ms var(--ease-io) infinite;
+  stroke:rgba(14,39,64,.80);
+}
+#axisNums text.num-lit[data-lit="x"]{fill:var(--ok-ring)}
+#axisNums text.num-lit[data-lit="y"]{fill:#CDEBFF}
+.num-lit{filter:drop-shadow(0 0 10px rgba(255,255,255,.72))}
+/* held ABOVE 1, so the numeral the voice is naming is plainly the
+   biggest one on its axis for the whole sentence, not only on a beat */
+@keyframes numLit{
+  0%,100%{transform:scale(1.20)}
+  50%    {transform:scale(1.32)}
+}
+
+/* THE POINTS THE AIRCRAFT REACHES
+   Each whole-number crossing lights as the aircraft arrives, pulses three
+   times to announce itself, then stays lit as part of the route. Three
+   pulses rather than an endless loop: it has to catch the eye at the
+   moment of arrival, not keep competing for attention afterwards. */
+.route-point{
+  transform-box:fill-box;transform-origin:center;
+  animation:rpIn 420ms var(--ease-out) both;
+}
+.rp-halo{
+  fill:var(--grid-glow);
+  animation:rpPulse 1300ms var(--ease-io) 420ms 3;
+  transform-box:fill-box;transform-origin:center;
+}
+.rp-core{
+  fill:var(--grid-axis);
+  filter:drop-shadow(0 0 5px var(--grid-glow)) drop-shadow(0 0 13px var(--grid-glow));
+}
+@keyframes rpIn{
+  0%  {opacity:0;transform:scale(.3)}
+  60% {opacity:1;transform:scale(1.35)}
+  100%{opacity:1;transform:scale(1)}
+}
+@keyframes rpPulse{
+  0%,100%{transform:scale(1);   opacity:.55}
+  50%    {transform:scale(1.75);opacity:.15}
+}
+
+/* THE LINE BEING SPOKEN ABOUT
+   Lit in the axis colour and pulsing, for exactly as long as the voice is
+   naming that number. A perpetual pulse is wrong for idle furniture, but
+   this is not idle — it exists only while a sentence is being said, and
+   it is cleared the moment the sentence ends. */
+/* Two stacked lines cross-faded — see pulseLine() in grid.js for why it
+   is not one line changing width. The glow sits on each line rather than
+   on a shared parent: that way each is its own layer with its blur
+   rasterised once, and the only thing moving is opacity. */
+.pulse-line{
+  /* the same gold as the crossed lines, because it is the same claim:
+     this line, the one in the sentence */
+  stroke:var(--cross-gold);
+  stroke-linecap:round;
+  /* two shadows, not three — see #gridLines */
+  filter:
+    drop-shadow(0 0 8px var(--cross-glow))
+    drop-shadow(0 0 24px rgba(255,170,20,.45));
+}
+.pulse-thin {stroke-width:3.2;animation:pulseThin  1150ms var(--ease-io) infinite}
+.pulse-thick{stroke-width:5.6;animation:pulseThick 1150ms var(--ease-io) infinite}
+@keyframes pulseThin { 0%,100%{opacity:.50} 50%{opacity:0} }
+@keyframes pulseThick{ 0%,100%{opacity:0}   50%{opacity:1} }
+
+/* ===================================================================
+   THE LINES THE AIRCRAFT CROSSED
+
+   This is the lesson's first move made visible: "three spaces right"
+   IS "three lines crossed", and until the learner can see the three
+   crossings the sentence is just a number. Each one is marked in gold —
+   the segment flown into it, and a pip on the line itself — one at a
+   time, in the order the aircraft crossed them.
+
+   ALONG THE ROUTE, NEVER ACROSS THE CHART. Each crossed grid line was
+   briefly lit full-height as well. It made the count unmissable and
+   everything else unreadable: three or four full-height gold lines cut
+   the plate into stripes, buried the graticule the spaces are measured
+   against, and competed with the aircraft's own route — the one mark
+   that answers the question. Gold now appears only where the aircraft
+   went.
+
+   THE STAGGER IS THE WHOLE POINT and it is fragile, so read this
+   before adding an animation here: each mark's entrance is delayed by
+   its own beat (grid.js sets --d), and a second animation that also
+   touches opacity would win the cascade from frame zero and light every
+   mark at once — which is precisely the "here they all are" the count
+   exists to replace. Anything added has to start AFTER that mark's own
+   entrance: `animation-delay:var(--d), calc(var(--d) + 420ms)`.
+   =================================================================== */
+.hint-run{animation:fadeIn 260ms both}
+/* the space just crossed, laid along the axis */
+.hint-span{
+  stroke:var(--cross-gold-hi);stroke-width:10;stroke-linecap:round;opacity:0;
+  filter:drop-shadow(0 0 7px var(--cross-glow)) drop-shadow(0 0 18px rgba(255,170,20,.5));
+  /* one segment per space, drawn as that space is counted */
+  animation:hintSpanIn 420ms var(--ease-out) forwards;
+  animation-delay:var(--d,0ms);
+}
+@keyframes hintSpanIn{from{opacity:0}to{opacity:.95}}
+/* one pip per space to count — bigger and lit, so a learner can see
+   them from across a classroom. Each arrives on its own beat (the delay
+   is set per pip in grid.js), then they settle into a shared pulse. */
+.hint-pip{
+  fill:var(--cross-gold);stroke:rgba(14,39,64,.62);stroke-width:2.5;
+  filter:drop-shadow(0 0 7px var(--cross-glow));
+  transform-box:fill-box;transform-origin:center;
+  /* One animation only. A perpetual pulse listed after the entrance
+     would win the opacity cascade and every pip would appear at once,
+     which is exactly what the stagger is here to prevent. */
+  animation:hintPipIn 460ms var(--ease-out) both;
+  animation-delay:var(--d,0ms);
+}
+@keyframes hintPipIn{
+  0%  {opacity:0;transform:scale(.2)}
+  62% {opacity:1;transform:scale(1.5)}
+  100%{opacity:1;transform:scale(1)}
+}
+
+
+
+/* ===================================================================
+   "X = 3" ON THE CHART
+
+   The same cream-and-gold plate the rest of the interface is built
+   from, shrunk to a chip and parked on the axis it is a statement
+   about. It replaces a sub-line under the question — see nameValue()
+   in grid.js for why it moved.
+
+   IT PULSES, AND THAT IS WHAT MAKES IT AN INSTRUCTION rather than a
+   sticker. It is on screen for one spoken sentence and then gone; a
+   static chip on a busy chart is read once, if at all, and this one has
+   to hold attention against a lit axis and a gold route directly
+   The breath is a plain `scale()`, which is only safe because the
+   plate's POSITION lives on a separate outer group — a CSS transform
+   overrides a transform attribute outright, so the two can never share
+   an element. transform-box/transform-origin make it grow about its own
+   centre rather than about the chart's origin.
+   =================================================================== */
+.named-val{
+  transform-box:fill-box;transform-origin:center;
+  animation:namedIn 300ms var(--ease-out) both,
+            namedBreath 1700ms var(--ease-io) 300ms infinite;
+}
+@keyframes namedIn{
+  0%  {opacity:0;transform:scale(.72)}
+  70% {opacity:1;transform:scale(1.08)}
+  100%{opacity:1;transform:scale(1)}
+}
+@keyframes namedBreath{
+  0%,100%{transform:scale(1)}
+  50%    {transform:scale(1.055)}
+}
+/* The navy edge and the gold trim inside it are two rects, because SVG
+   has no inset shadow — the box-shadow trick the rest of the interface
+   uses for this is not available here. The shadow sits on the outer
+   plate only, so the trim cannot cast one of its own. */
+.named-val-plate{
+  fill:#FFF8E3;
+  stroke:var(--ui-stroke);stroke-width:4;
+  paint-order:stroke fill;      /* the stroke goes under: no size creep */
+  filter:drop-shadow(0 4px 0 rgba(126,99,57,.22))
+         drop-shadow(0 6px 12px rgba(13,69,99,.28));
+}
+.named-val-trim{
+  fill:none;
+  stroke:#EFC24A;stroke-width:2.5;
+}
+.named-val-text{
+  font:900 34px/1 var(--font-num);
+  fill:var(--ctl-navy);
+  font-variant-numeric:tabular-nums;
+  text-anchor:middle;dominant-baseline:middle;
+  letter-spacing:.5px;
+}
+
+/* quadrant labels + sign patterns (concept reveal only) */
+.quad{animation:numPop 320ms var(--ease-out) both}
+.quad-roman{font:900 46px var(--font);fill:var(--cream);
+  stroke:rgba(14,39,64,.60);stroke-width:6;paint-order:stroke fill;
+  text-anchor:middle;dominant-baseline:middle;opacity:.92}
+.quad-signs{font:800 30px var(--font);fill:#FFF6DC;
+  stroke:rgba(14,39,64,.60);stroke-width:5;paint-order:stroke fill;
+  text-anchor:middle;dominant-baseline:middle}
+
+/* flight path */
+.puff{fill:rgba(255,255,255,.62);transform-box:fill-box;transform-origin:center;
+  animation:puffOut 1200ms var(--ease-out) forwards}
+@keyframes puffOut{
+  0%{transform:scale(.35);opacity:.75}
+  100%{transform:scale(1.9);opacity:0}
+}
+.path-dot{fill:rgba(214,248,255,.88);animation:dotIn 200ms var(--ease-out) both}
+/* ---- the route as one drawn line (deck page 12) ------------------
+   The replay swaps the flight's dotted crumb trail for a single solid
+   stroke along the two legs, because "we moved 3 across, then 2 up" is
+   a statement about a PATH, and a line says that where a row of dots
+   only implies it. It glows and breathes for as long as the sentence
+   naming it is on screen. */
+/* animation:none MATTERS HERE. .path-dot runs `dotIn ... both`, and a
+   running animation's value beats a plain declaration — so opacity:0
+   alone was overridden by dotIn's final keyframe and all 41 dots stayed
+   at full strength behind the line. Dropping the animation lets the
+   opacity apply. */
+#pathLayer.route-lined .path-dot{opacity:0;animation:none}
+.route-line{
+  fill:none;
+  stroke:#EAFBFF;stroke-width:7;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+.route-line{
+  /* THE LEG REVEAL. grid.js sets the dash to the route's whole length
+     and slides the offset — first to the end of the horizontal leg,
+     then to zero — so the line grows in the order it was flown and in
+     step with the sentence naming it. A keyframe animation cannot do
+     this: it would have to know both lengths up front, and it would
+     restart from the origin on the second sentence. */
+  transition:stroke-dashoffset 520ms var(--ease-out);
+}
+.route-line.lit{
+  filter:drop-shadow(0 0 5px #9BE9FF) drop-shadow(0 0 16px rgba(120,215,255,.85));
+  animation:routePulse 1700ms var(--ease-io) infinite;
+}
+@keyframes routePulse{
+  0%,100%{stroke-width:7;opacity:.92}
+  50%    {stroke-width:9;opacity:1}
+}
+@keyframes dotIn{from{opacity:0}to{opacity:1}}
+
+/* ---- ORIGIN BEACON ----------------------------------------------
+   IN THE CHART'S OWN COLOURS, NOT ORANGE. The beacon marks (0,0) —
+   a place on the coordinate plane, not a thing to fly to — so it takes
+   the same two values the axes and their halo use, --grid-axis-line for
+   the face and --grid-glow for the bloom. Orange was doing the target's
+   job: on a chart where the destination is the only warm mark, a warm
+   origin read as a second destination.
+
+   The white ring stays. It is what separates the beacon from the axis
+   lines crossing underneath it, and on a light-blue face against a blue
+   plate that separation is the whole legibility of the mark. */
+.beacon-glow{fill:rgba(183,231,239,.42)}
+.beacon-ring{fill:none;stroke:#fff;stroke-width:2.8}
+.beacon-core{
+  fill:var(--grid-axis-line);
+  filter:drop-shadow(0 0 5px var(--grid-glow))
+         drop-shadow(0 0 13px rgba(155,233,255,.85));
+}
+#markerLayer .beacon{opacity:0;animation:fadeIn 520ms var(--ease-out) forwards}
+/* asked about right now: the ring thickens and the face brightens,
+   still inside the chart's palette rather than jumping to cream */
+.beacon-hot .beacon-ring{stroke-width:4.5;stroke:#FFFFFF}
+.beacon-hot .beacon-core{
+  fill:#F2FCFF;
+  filter:drop-shadow(0 0 7px #B7E7EF)
+         drop-shadow(0 0 20px rgba(155,233,255,.95));
+}
+.beacon-label{font:800 26px var(--font);fill:var(--cream);stroke:rgba(14,39,64,.62);stroke-width:5;paint-order:stroke fill;text-anchor:start;dominant-baseline:middle}
+
+/* target waypoint */
+.wp-glow{fill:rgba(168,240,90,.46)}
+.wp-pulse{transform-box:fill-box;transform-origin:center;animation:wpPulse 2600ms var(--ease-io) infinite}
+.wp-core{fill:var(--ok);stroke:rgba(15,61,88,.55);stroke-width:2.4}
+@keyframes wpPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+.wp-hi .wp-core{fill:var(--ok-ring)}
+/* outline glow circles coming out of the point */
+.wp-ping{fill:none;stroke:var(--ok-ring);stroke-width:2.6;
+  transform-box:fill-box;transform-origin:center;
+  animation:ping 3400ms var(--ease-io) infinite}
+.wp-ping-2{animation-delay:1700ms}
+/* aircraft within 1.5 cells: the rings tighten and quicken, so arrival
+   feels earned rather than announced */
+.waypoint.wp-closing .wp-ping{animation-duration:1200ms;stroke-width:3.2}
+.waypoint.wp-closing .wp-ping-2{animation-delay:600ms}
+.waypoint.wp-closing .wp-pulse{animation-duration:1000ms}
+@keyframes ping{0%{transform:scale(.75);opacity:.9}70%,100%{transform:scale(3.6);opacity:0}}
+.wp-hi .wp-ping{stroke:#FFFFFF;stroke-width:3.2}
+
+/* the "look here" mark — same idea, warm, used for the tap beat */
+.ping-glow{fill:rgba(255,214,120,.55)}
+.ping-core{fill:#FFF3C4;stroke:rgba(14,39,64,.5);stroke-width:2.4}
+.ping-ring{fill:none;stroke:rgba(255,243,196,.9);stroke-width:2.8;
+  transform-box:fill-box;transform-origin:center;
+  animation:ping 2800ms var(--ease-io) infinite}
+.ping-ring-2{animation-delay:1400ms}
+
+/* fx */
+.ring-fx{fill:none;stroke-width:4.5;transform-box:fill-box;transform-origin:center;animation:ringOut 720ms var(--ease-out) forwards}
+.ring-ok{stroke:var(--ok-ring)}
+.ring-bad{stroke:var(--retry-ring)}
+@keyframes ringOut{from{transform:scale(.35);opacity:1}to{transform:scale(2.6);opacity:0}}
+.spark{transform-box:fill-box;transform-origin:center;animation:sparkOut 720ms var(--ease-out) forwards}
+@keyframes sparkOut{from{transform:translate(0,0) scale(1);opacity:1}
+  to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+.endmark{fill:none;stroke:var(--retry);stroke-width:4;stroke-dasharray:7 9;transform-box:fill-box;transform-origin:center;animation:fadeIn 260ms both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* ---------------- LAYER 5 : aircraft ---------------- */
+.plane-holder{
+  position:absolute;left:0;top:0;width:0;height:0;
+  transform:translate3d(960px,520px,0);
+  transition:transform var(--t-cell) var(--ease-io);
+  will-change:transform;
+}
+.plane-holder.snap{transition:transform 560ms cubic-bezier(.65,0,.35,1)}
+
+/* Heading is driven frame-by-frame from the flight path's tangent, so
+   this element must not carry its own transition while airborne. */
+.plane-spin{position:absolute;left:0;top:0;transition:transform 260ms var(--ease-out)}
+.plane-spin.free{transition:none}
+#plane{
+  position:absolute;width:var(--plane-w,88px);height:auto;
+  transform:translate(-50%,-50%);
+  filter:drop-shadow(0 9px 11px rgba(8,50,80,.34));
+  transition:width 560ms cubic-bezier(.65,0,.35,1);
+}
+/* exactly one of these plays at a time — see setPlaneMood() */
+/* flight state: a touch more lift and a deeper shadow while airborne */
+#plane.flying{
+  transform:translate(-50%,-50%) scale(1.015);
+  filter:drop-shadow(0 15px 17px rgba(8,50,80,.42));
+  transition:transform 240ms var(--ease-out),filter 240ms var(--ease-out);
+}
+/* Exactly one of these plays at a time — see setPlaneMood().
+   Parked, the aircraft idles with its engines running rather than
+   floating; arriving, it settles onto the mark instead of popping. */
+#plane.bob{animation:bob 3600ms ease-in-out infinite}
+#plane.settle{animation:settle 620ms var(--ease-out)}
+#plane.lost{animation:lost 2400ms ease-in-out infinite}
+@keyframes bob{
+  0%,100%{transform:translate(-50%,-50%) translateY(0) scale(1)}
+  50%{transform:translate(-50%,-50%) translateY(-4px) scale(1.012)}
+}
+/* weight: a small overshoot, then it comes to rest. No bounce back up. */
+@keyframes settle{
+  0%{transform:translate(-50%,-50%) scale(1.055)}
+  46%{transform:translate(-50%,-50%) scale(.982)}
+  78%{transform:translate(-50%,-50%) scale(1.006)}
+  100%{transform:translate(-50%,-50%) scale(1)}
+}
+/* lost, not punished: a slow search sweep, as if looking for the strip */
+@keyframes lost{
+  0%,100%{transform:translate(-50%,-50%) rotate(-7deg)}
+  50%{transform:translate(-50%,-50%) rotate(7deg)}
+}
+
+/* THE WRONG LANDING FLASHES RED, TWICE, AND THEN STOPS.
+
+   The wobble alone (#plane.lost, above) reads as "confused" but not as
+   "wrong" — it is the same motion whether the aircraft is lost or just
+   idling oddly. Two red pulses under it say wrong, in the one place the
+   learner is already looking.
+
+   It is a radial gradient on a pseudo-element with its OPACITY animated,
+   not a filter on the aircraft. A filter on the <img> would re-blur the
+   artwork every frame while .plane-holder is also translating it home,
+   and this fires at exactly the moment the aircraft is moving. Opacity
+   is free; a red glow that costs frames during the one animation the
+   learner is watching is not.
+
+   Sized to sit under the aircraft, and pointer-events:none so it can
+   never take a tap meant for the chart. */
+/* THE AIRCRAFT'S PLACE MARKER.
+   A soft disc under the aircraft in the grid's own light colour, so its
+   position on the chart is legible at a glance rather than being
+   carried by a drop-shadow alone. It takes --grid-axis-line and
+   --grid-glow, the same two values the axes and their halo use, which
+   is what makes it read as part of the chart rather than an object
+   sitting on top of it. */
+.plane-holder::before{
+  content:"";position:absolute;
+  left:50%;top:50%;width:96px;height:96px;margin:-48px 0 0 -48px;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,
+    rgba(220,244,249,.34) 0 26%,
+    rgba(183,231,239,.20) 52%,
+    rgba(183,231,239,0)   72%);
+  box-shadow:0 0 18px 2px rgba(183,231,239,.22);
+  animation:planeMark 2600ms var(--ease-io) infinite;
+}
+@keyframes planeMark{
+  0%,100%{transform:scale(.94);opacity:.72}
+  50%    {transform:scale(1.04);opacity:1}
+}
+/* in flight the marker steps back — the trail and the aircraft are
+   doing the work, and a pulsing disc travelling with it is noise */
+#planeSpin.free ~ *,
+.plane-holder:has(#plane.flying)::before{animation:none;opacity:.4}
+
+.plane-holder::after{
+  content:"";position:absolute;
+  left:50%;top:50%;width:150px;height:150px;margin:-75px 0 0 -75px;
+  border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle,
+    rgba(255,72,72,.60) 0 28%,
+    rgba(255,72,72,.26) 50%,
+    rgba(255,72,72,0)   68%);
+  opacity:0;
+}
+.plane-holder.hit::after{animation:planeHit 880ms var(--ease-io) both}
+@keyframes planeHit{
+  0%  {opacity:0}
+  16% {opacity:1}
+  40% {opacity:0}
+  60% {opacity:.85}
+  100%{opacity:0}
+}
+
+/* ---------------- LAYERS 7-10 : UI ---------------- */
+.layer-ui{pointer-events:none}
+.layer-ui > *{pointer-events:auto}
+
+/* THE HUD IS GONE. The mission counter and the sound / reset icon
+   buttons were removed at the designer's request, so the top strip
+   holds nothing but the mission panel now. Sound (M) and reset (R)
+   live on the keyboard — see onKeyDown() in game.js. */
+
+/* ===================================================================
+   THE TWO SUPPLIED ARTWORKS, AND NOTHING DRAWN OVER THEM
+
+   assets/question template.webp  1056 x 171
+   assets/buttons panel.webp      1264 x 186
+   Both are `cwebp -lossless -exact` conversions of the supplied PNGs,
+   verified bit-identical to them by decoding both back to raw RGBA. The
+   WebP is what the game loads and the ONLY thing it needs; a PNG master
+   sitting beside it in assets/ (as flying swifty.png does) is never
+   requested, so deleting one breaks nothing — question template.png has
+   already gone that way, and the bar is unaffected.
+
+   If a NEW version of either artwork is supplied, it does not drop in:
+   re-run the conversion AND re-measure, because every slot below is a
+   pixel box read out of the file. `python3 tools/sizes.py --write` then
+   refreshes the preloader's byte table.
+
+   Both were CSS reconstructions until now — a white fuselage plaque and
+   a white console with five gradient buttons. Those are gone. The two
+   files ARE the chrome: they carry the bevels, the rivets, the cyan edge
+   glow, the four arrow glyphs, the four cream readout squares and the
+   green FLY key. Nothing here repaints any of it.
+
+   ---- WHY EVERY SLOT IS A MEASURED PX BOX --------------------------
+   A live control is a TRANSPARENT overlay on the artwork's own painted
+   control, so the two can never disagree. Every rectangle below was read
+   out of the PNG's pixels — connected-component bounds on the dark
+   button faces, on the cream readout squares and on the green key — and
+   then multiplied by the one scale each panel is drawn at. They are not
+   estimates:
+
+     buttons panel   scale 985/1230 = 0.8008130  (art 1230px wide -> 985)
+       arrow face  106,59  310,59  514,61  712,63   each 93 x 71
+       readout     206,73  411,72  615,74  814,77   each 46 x 45
+       FLY key     911,53                                245 x 82
+       the four modules step 1-2px DOWN left to right — the artwork is
+       drawn with a slight tilt — so each slot carries its own top.
+
+     question template  scale 107/155 = 0.6903226  (art 155px tall -> 107)
+       text plate  180,42                              748 x 82
+       measured to the pale plate's inner bevel and stopped short of the
+       painted diagonal stripes at its right end (leftmost stripe pixel
+       is x=935 at the plate's bottom row), so a long line can never run
+       under them.
+
+   ---- WHERE THEY GO, AND WHAT DECIDES IT ---------------------------
+     question   ART  610.7..1309.3 x   4..111
+     dock       ART  467.5..1452.5 x 933..1062
+
+   THE DOCK KEEPS ITS BOTTOM EDGE AND NOTHING ELSE. It sat at the CSS
+   console's exact 920px width until the question bar was corrected down
+   to 699 (see below), and at that point 920 read heavy against it. It is
+   985 now — grown upward from a fixed bottom at 1062, which is the 18px
+   margin the CSS console had, so the one edge that was already right did
+   not move. The keys grew with it, 69.6 x 53.1 -> 74.5 x 56.9, which is
+   the direction a Grade 2 tap target wants to go.
+
+   17px is the whole clearance at the top and it is not slack: the chart's
+   bottom is fixed at 916 by CG.CHART.rect, so the dock cannot grow past
+   about 1000px wide without eating into it.
+
+   THE QUESTION BAR IS SIZED BY THE CHART, NOT BY THE PANEL IT REPLACED,
+   and that correction is the whole reason these numbers moved. It was
+   first fitted to the old CSS plaque's 752px width, which put its
+   painted bottom at y=141 — and #panelClip is NOT the fixed
+   586,160,748,748 that index.html happens to ship as its initial value.
+   grid.js rewrites it every time the plane unfolds (see applyPanel), and
+   the chart panel reaches y=136 in stage 1 and y=118 in stages 2 to 5,
+   which is CG.CHART.rect.y. A 752px banner therefore sat ON the chart by
+   up to 23px for most of the game.
+
+   So the slot is the one js/levels.js already documents — "the question
+   banner ends at 111" — and the artwork is fitted to it:
+
+     art bottom 111, 7px clear of PLAY.y = 118
+     art top    4, hugging the stage's top edge as the banner before it did
+     height     107, so width = 107 x 6.5290 = 698.6   (aspect 1012:155)
+     scale      107/155 = 0.6903226
+
+   THE ALTERNATIVE WAS TO SHRINK THE CHART. levels.js says the banner's
+   aspect is what drives CG.CHART.rect.y and that re-deriving it "is the
+   whole job" — this slot has taken artworks at 3.68, 4.92 and 8.09 and
+   this one is a fourth at 6.53. Raising PLAY.y to 148 would buy the
+   banner its 752px back, but it costs the grid a cell step in every
+   stage (116 -> 114 and 73 -> 70), and a chart that is never a small
+   card is the point of that file. The banner gave way instead.
+
+   The dock is clear at the other end: the chart's bottom is fixed at
+   916 and the dock's painted top edge is 942.
+
+   ---- WHY PX AND NOT % OR clamp() ----------------------------------
+   The game is a fixed 1920x1080 canvas scaled to fit by ONE transform
+   on .stage. A px in here is a design px and the stage transform is what
+   makes it responsive, so a slot measured off the PNG stays welded to
+   the pixel it was measured from at every window size. A vw or a clamp()
+   would be sized against the window and then scaled a second time.
+   =================================================================== */
+:root{
+  /* WHAT IS LEFT OF THE INTERACTION PALETTE. The five direction and GO
+     ramps that used to live here — orange, steel, violet, dusty rose,
+     green, plus their highlights and rims — are gone with the buttons
+     they coloured: the artwork paints its own keys, and a variable no
+     rule reads is just a note about a design that no longer exists.
+     These four are still read, three of them from outside this section
+     (the drag tray, the flight strips, the completion card). */
+  --ui-count-rim:#E9C76C;
+  --ui-count-ink:#12335F;
+  --plane-trim:#002070;
+  --plane-trim-soft:rgba(0,32,112,.42);
+  /* OFF is told three ways at once, as it was before: the colour
+     drains, a cool wash lands on the slot, and a diagonal hatch marks
+     it out of action. The hatch is the one cue that survives when hue
+     is unavailable to the viewer. */
+  --slot-off-wash:rgba(150,166,186,.60);
+  --slot-off-hatch:rgba(86,104,128,.26);
+}
+
+/* ---- 1. THE QUESTION BAR — assets/question template.webp --------- */
+/* The wrapper's top is 0.55 and not 4: the PNG carries 5px of
+   transparent padding above the artwork, which at this scale is 3.45px,
+   so the painted top edge lands on 4 exactly. */
+.question-wrapper{
+  position:absolute;left:50%;top:0.55px;transform:translateX(-50%);
+  z-index:20;
+}
+.game-question-panel{
+  position:relative;z-index:1;
+  width:728.98px;height:118.05px;       /* 1056 x 171 at 0.6903226 */
+  box-sizing:border-box;
+  transition:opacity var(--t-panel) var(--ease-out),transform var(--t-panel) var(--ease-out);
+}
+/* the supplied plate, filling its panel exactly. Both artworks are the
+   same kind of object — a fixed-size backplate with live overlays on
+   top of it — so they share one rule. */
+.panel-art{
+  position:absolute;left:0;top:0;width:100%;height:100%;
+  display:block;pointer-events:none;user-select:none;
+}
+.mission.mission-away{opacity:0;pointer-events:none;transform:translateY(-16px)}
+
+/* THE PLATE IS THE ARTWORK'S OWN PALE FIELD, and it is what makes
+   UI.fitPlate() work again. fitPlate looks for `.banner-plate`, measures
+   its clientWidth/clientHeight and steps the line down from 30px until
+   it fits — it has been returning early against nothing since the panel
+   was rebuilt in CSS, which is why --qb-fs never moved off 27. A painted
+   plaque cannot grow, so the text is what gives. */
+.banner-plate{
+  position:absolute;
+  left:124.26px;top:28.99px;width:516.36px;height:56.61px;
+  box-sizing:border-box;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:2px;
+  text-align:center;
+}
+.question-text{
+  margin:0;
+  font-family:var(--font);font-weight:800;
+  font-size:var(--qb-fs,27px);line-height:1.16;
+  color:var(--plane-trim);
+  text-align:center;text-wrap:balance;
+  text-shadow:0 1px 0 rgba(255,255,255,.9);
+}
+.mission-sub{
+  margin:0;font-family:var(--font);font-weight:800;
+  font-size:calc(var(--qb-fs,27px) * .66);
+  color:rgba(0,32,112,.66);
+}
+.mission-sub:empty,.question-text:empty{display:none}
+.mission-actions{display:flex;gap:14px;justify-content:center}
+.mission-actions:empty{display:none}
+
+/* ---- 2. THE CONTROL DOCK — assets/buttons panel.webp ------------- */
+/* bottom:8.39px for the same reason the question bar's top is 0.55: the
+   PNG has 12px of transparent padding below the artwork, 9.61px at this
+   scale, so the painted bottom edge lands on 1062 — where the CSS
+   console's bottom edge was, and the one edge that never moved. */
+.control-console{
+  position:absolute;left:50%;bottom:8.39px;transform:translateX(-50%);
+  width:1012.23px;height:148.95px;      /* 1264 x 186 at 0.8008130 */
+  box-sizing:border-box;
+  transition:opacity 260ms var(--ease-out),transform 260ms var(--ease-out);
+}
+/* THE DOCK LEAVES WHEN SOMETHING ELSE NEEDS THIS SLOT.
+   showDock(false) toggles .dock-away, showDock(true) takes it off, and
+   ui.js adds .dock-enter for the entrance. The keyframes restate
+   translateX(-50%) at both ends: an animation on `transform` replaces
+   the declared transform outright, so leaving it out drops the dock
+   half its width to the left for the whole of its own entrance. */
+.dock-away{
+  opacity:0;pointer-events:none;
+  transform:translateX(-50%) translateY(30px) scale(.97);
+}
+.dock-enter{animation:dockIn 420ms var(--ease-out) both}
+@keyframes dockIn{
+  from{opacity:0;transform:translateX(-50%) translateY(34px) scale(.96)}
+  to  {opacity:1;transform:translateX(-50%) translateY(0)     scale(1)}
+}
+
+/* The slot field. pointer-events:none all the way down to the real
+   controls, so the transparent boxes that only carry POSITION never
+   swallow a tap meant for the key beside them — or for FLY, which is a
+   sibling painted on the same plate. */
+.controls{position:absolute;inset:0;pointer-events:none}
+.control-group,.ctrl-axis{position:absolute;pointer-events:none}
+.direction-button,.move-counter,.step-btn,.ctrl-val{pointer-events:auto}
+
+/* the four modules, each on its own measured slot. Positioned by
+   data-dir and not by DOM order, because buildControls() draws only the
+   directions a level makes visible and CG.DIRECTIONS is ordered
+   right, left, up, down while the artwork paints left, right, up, down. */
+.control-group[data-dir="left"] {left:84.89px; top:47.25px; width:116.92px; height:56.86px}
+.control-group[data-dir="right"]{left:248.25px;top:47.25px; width:117.72px; height:56.86px}
+.control-group[data-dir="up"]   {left:411.62px;top:48.85px; width:117.72px; height:56.86px}
+.control-group[data-dir="down"] {left:570.18px;top:50.45px; width:118.52px; height:56.86px}
+
+/* THE ARROW GLYPH IS PAINTED, so the button is a hit area and a state
+   wash and nothing else. The old inline SVG arrow would have sat on top
+   of the artwork's own; ui.js still builds it, and it is hidden here
+   rather than removed so buildControls() needs no change. */
+.direction-button{
+  position:absolute;left:0;top:0;
+  width:74.48px;height:56.86px;        /* the painted face, 93 x 71 */
+  padding:0;margin:0;border:0;background:none;
+  cursor:pointer;
+}
+/* THE OCTAGON IS ON THE WASH, NOT ON THE BUTTON, and that is not a
+   style choice. clip-path clips an element's HIT REGION along with its
+   paint — pseudo-elements included — so with the chamfer on the button
+   itself the ::after slop below was clipped away and bought nothing.
+   The button stays a plain rectangle that hit-tests in full; only the
+   colour that lands on the painted key is chamfered.
+
+   The shape: a 7.48px 45-degree chamfer on all four corners, measured
+   off the key's left edge in the artwork — x=100 from y=63 to y=125,
+   stepping out to x=109 by y=55 — which is 8.01px at this scale. */
+.direction-button::before,.step-btn::before{
+  content:"";position:absolute;inset:0;
+  clip-path:polygon(8.01px 0,calc(100% - 8.01px) 0,100% 8.01px,
+                    100% calc(100% - 8.01px),calc(100% - 8.01px) 100%,
+                    8.01px 100%,0 calc(100% - 8.01px),0 8.01px);
+  background-color:rgba(0,0,0,0);
+  transition:background-color 90ms var(--ease-out);
+}
+.direction-button svg{display:none}
+/* THE FOUR DIRECTION WORDS COME OFF THE SCREEN, not out of the DOM.
+   The old console had a label band under each key; this plate has no
+   room for one, and the painted arrow is the label. buildControls()
+   still writes RIGHT / LEFT / UP / DOWN, so it stays available to a
+   screen reader and to anything reading the module's text. */
+.control-group .control-label{
+  position:absolute;width:1px;height:1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;
+}
+/* touch slop the artwork has no room for: the pseudo-element hit-tests
+   to the button, so the target grows without the wash growing with it. */
+.direction-button::after{content:"";position:absolute;inset:-7px}
+.direction-button:hover:not(:disabled)::before{background-color:rgba(255,255,255,.15)}
+.direction-button:active:not(:disabled)::before{background-color:rgba(2,22,48,.30)}
+
+/* OFF, on the painted key. It cannot lose its bevel the way a CSS
+   button could, so the slot is greyed instead: the artwork underneath is
+   desaturated where that is supported, and a cool wash plus the hatch
+   carry it where it is not. */
+.direction-button:disabled,.go-button:disabled{cursor:not-allowed}
+.direction-button:disabled::before{
+  background-image:repeating-linear-gradient(135deg,
+    var(--slot-off-hatch) 0 4px,rgba(0,0,0,0) 4px 9px);
+  background-color:var(--slot-off-wash);
+}
+@supports (backdrop-filter:grayscale(1)){
+  .direction-button:disabled::before{
+    backdrop-filter:grayscale(1) brightness(1.06);
+    background-color:rgba(150,166,186,.34);
+  }
+}
+/* the readout goes with it, so the whole module reads as off */
+.control-group[data-armed="0"] .move-counter{color:rgba(23,59,122,.34)}
+
+/* THE QUIET LOCK, WHICH HAS NEVER BEEN DRAWN. setControlsLocked(on,
+   quiet) has always written data-locked="brief" for the nine seconds of
+   the opening voice-over and data-locked="1" for the flight itself, and
+   nothing in this file has ever read either attribute — so both looked
+   identical and the opening beat greyed and hatched all four keys
+   before the learner had touched anything. That is the "reads as a
+   fault" its own note warns against.
+
+   So: '1' — the aircraft is in the air — keeps the full treatment,
+   because the learner has just pressed FLY and needs to see that
+   pressing it again does nothing. 'brief' takes the keys out of action
+   and leaves them looking live.
+
+   [data-armed="1"] is what scopes it. A direction whose airspace has
+   not unfolded yet is off for a reason of its own and stays greyed
+   through both locks — that fact is not "wait, I am still talking". */
+.control-console[data-locked="brief"] .control-group[data-armed="1"] .direction-button:disabled::before,
+.control-console[data-locked="brief"] .ctrl-axis[data-armed="1"] .step-btn:disabled::before{
+  background-image:none;background-color:rgba(0,0,0,0);backdrop-filter:none;
+}
+
+/* ---- the readouts, in the artwork's cream squares ---------------- */
+/* The square, its gold rim and its inner lip are painted. All that is
+   put in it is the number. */
+.move-counter,.ctrl-val{
+  position:absolute;
+  width:36.84px;height:36.04px;        /* the painted square, 46 x 45 */
+  display:grid;place-items:center;
+  background:none;border:0;border-radius:7px;
+  font-family:var(--font-num,var(--font));font-weight:800;font-size:25px;
+  font-variant-numeric:tabular-nums;line-height:1;
+  color:var(--ui-count-ink);
+  user-select:none;
+}
+.control-group[data-dir="left"]  .move-counter{left:80.08px;top:11.21px}
+.control-group[data-dir="right"] .move-counter{left:80.88px;top:10.41px}
+.control-group[data-dir="up"]    .move-counter{left:80.88px;top:10.41px}
+.control-group[data-dir="down"]  .move-counter{left:81.68px;top:11.21px}
+
+/* THE NUMBER BUMPS, NOT THE SQUARE. Scaling the overlay would leave the
+   painted rim behind and the two would visibly separate. */
+.move-counter.bump,.ctrl-val.bump{animation:countPop 160ms var(--ease-out)}
+@keyframes countPop{
+  0%  {transform:scale(1)}
+  45% {transform:scale(1.18)}
+  100%{transform:scale(1)}
+}
+/* QUEUED: a ring INSIDE the painted rim, so the entered moves are
+   findable at a glance without lighting the whole key. */
+.control-group.is-queued .move-counter,.ctrl-axis.is-queued .ctrl-val{
+  box-shadow:inset 0 0 0 2.4px rgba(240,180,41,.95),0 0 7px rgba(240,180,41,.55);
+}
+.move-counter[data-limit="1"]{cursor:default!important}
+
+/* ---- FLY — the green key on the right of the plate --------------- */
+/* The key, the plane glyph and the word FLY are all painted. #btnGo
+   keeps its id, its .go class and its aria-label; its own glyph and
+   label are taken out of the picture and the accessible name stays. */
+.go-button{
+  position:absolute;
+  left:724.74px;top:37.64px;
+  width:205.81px;height:75.28px;       /* the key plus 6px of slop */
+  padding:0;margin:0;border:0;background:none;
+  cursor:pointer;
+  transition:filter 90ms var(--ease-out);
+}
+/* the plane glyph and the word FLY are in the artwork; the button's own
+   <span> is the accessible name and nothing else. (The inline .go-glyph
+   SVG that used to sit beside it is gone from index.html, so there is no
+   rule for it here either.) */
+.go-button span{
+  position:absolute;width:1px;height:1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;
+}
+/* the wash sits on the GREEN FACE, inset inside the slop, and follows
+   the key's own 8px radius */
+.go-button::before{
+  content:"";position:absolute;
+  left:4.80px;top:4.80px;width:196.20px;height:65.67px;
+  border-radius:10px;
+  background:rgba(255,255,255,0);
+  transition:background-color 90ms var(--ease-out);
+}
+.go-button:hover:not(:disabled)::before{background-color:rgba(255,255,255,.16)}
+.go-button:active:not(:disabled)::before{background-color:rgba(2,40,18,.26)}
+.go-button:disabled::before{
+  background-image:repeating-linear-gradient(135deg,
+    var(--slot-off-hatch) 0 4px,rgba(0,0,0,0) 4px 9px);
+  background-color:var(--slot-off-wash);
+}
+@supports (backdrop-filter:grayscale(1)){
+  .go-button:disabled::before{
+    backdrop-filter:grayscale(.92) brightness(1.04);
+    background-color:rgba(150,166,186,.30);
+  }
+}
+/* ONE activation pulse, on the key alone. ui.js adds this only on the
+   transition into enabled, so it fires once and never loops. */
+.go-armed-pop{animation:goArm 400ms var(--ease-out) 1}
+@keyframes goArm{
+  0%  {transform:scale(1)}
+  40% {transform:scale(1.055)}
+  100%{transform:scale(1)}
+}
+
+/* ---- 3. THE FINALE'S X AND Y STEPPERS ---------------------------- */
+/* FLOW 58 replaces the four direction controls with one signed X and
+   one signed Y stepper, and buildAxisControls() builds a different
+   shape: a label plate, a value and a .stepper of two keys. There was
+   no rule for any of it — .ctrl-axis, .stepper, .step-btn and
+   .ctrl-label appear nowhere else in this file — so the finale was
+   drawing raw browser buttons on top of the console.
+
+   They map onto the artwork's own four keys, which is why no new chrome
+   is needed: X takes the painted LEFT and RIGHT arrows, Y takes the
+   painted UP and DOWN. Each axis puts its letter in the first readout
+   of its pair and its value in the second, so the plate reads
+   "<- X -> 3" and "^ Y v -2". buildAxisControls appends the increase key
+   first, so :first-child is + and :last-child is -. */
+.ctrl-axis[data-dir="x"]{left:84.89px; top:47.25px;width:281.09px;height:56.86px}
+.ctrl-axis[data-dir="y"]{left:411.62px;top:48.85px;width:277.08px;height:58.46px}
+.ctrl-axis .stepper{position:absolute;inset:0;pointer-events:none}
+.step-btn{
+  position:absolute;
+  width:74.48px;height:56.86px;
+  padding:0;margin:0;border:0;background:none;cursor:pointer;
+}
+.step-btn svg{display:none}            /* the arrows are painted */
+.step-btn::after{content:"";position:absolute;inset:-7px}
+.step-btn:hover:not(:disabled)::before{background-color:rgba(255,255,255,.15)}
+.step-btn:active:not(:disabled)::before{background-color:rgba(2,22,48,.30)}
+.step-btn:disabled{cursor:not-allowed}
+.step-btn:disabled::before{
+  background-image:repeating-linear-gradient(135deg,
+    var(--slot-off-hatch) 0 4px,rgba(0,0,0,0) 4px 9px);
+  background-color:var(--slot-off-wash);
+}
+@supports (backdrop-filter:grayscale(1)){
+  .step-btn:disabled::before{
+    backdrop-filter:grayscale(1) brightness(1.06);
+    background-color:rgba(150,166,186,.34);
+  }
+}
+.ctrl-axis[data-dir="x"] .step-btn:last-child {left:0;      top:0}      /* <- */
+.ctrl-axis[data-dir="x"] .step-btn:first-child{left:163.37px;top:0}     /* -> */
+.ctrl-axis[data-dir="y"] .step-btn:first-child{left:0;      top:0}      /* ^  */
+.ctrl-axis[data-dir="y"] .step-btn:last-child {left:158.56px;top:1.60px}/* v  */
+/* the letter, in the first cream square of the pair */
+.ctrl-axis .ctrl-label{
+  position:absolute;
+  width:36.84px;height:36.04px;
+  display:grid;place-items:center;
+  font-family:var(--font);font-weight:800;font-size:22px;line-height:1;
+  letter-spacing:.02em;color:var(--ui-count-ink);
+}
+.ctrl-axis[data-dir="x"] .ctrl-label{left:80.08px; top:11.21px}
+.ctrl-axis[data-dir="y"] .ctrl-label{left:80.88px; top:10.41px}
+/* the value, in the second */
+.ctrl-axis[data-dir="x"] .ctrl-val{left:244.25px;top:10.41px}
+.ctrl-axis[data-dir="y"] .ctrl-val{left:240.24px;top:12.81px}
+/* a signed value is narrower than the square once it carries a minus */
+.ctrl-axis .ctrl-val{font-size:22px}
+
+/* ---- panel motion -----------------------------------------------
+   THE ENTRY, THE TEXT SWAP, AND THE VOICE PULSE. These went missing
+   when the panel was rewritten — ui.js was still adding .gq-in and
+   .enter to an element with no rules for either, so a new question
+   simply appeared with no motion at all.
+
+   The brief's shape, exactly: the panel arrives by moving DOWN 8-12px
+   while fading in, settles with one small ease-out overshoot, and takes
+   350-450ms. It does not loop, and it never shakes. */
+.mission.gq-in{animation:panelIn 420ms cubic-bezier(.22,.9,.28,1.12) both}
+@keyframes panelIn{
+  from{opacity:0;transform:translateY(-11px) scale(.985)}
+  to  {opacity:1;transform:none}
+}
+/* a CHANGED line animates the words, never the panel: a plaque that
+   lifts itself on every sentence is the continuous bounce to avoid */
+.mission.enter .mission-text{animation:messageIn 300ms var(--ease-out) both}
+@keyframes messageIn{
+  from{opacity:0;transform:translateY(4px)}
+  to  {opacity:1;transform:none}
+}
+
+/* THE VOICE-OVER PULSE, AND WHY IT IS NO LONGER ON THE BORDER. The
+   panel has no border to animate any more — it is a painted plaque —
+   and lighting the whole PNG would pulse the roundel and the chevron
+   with it. So the cue is a ring drawn INSIDE the artwork's own pale
+   plate, and only its opacity moves: the border-color / box-shadow
+   keyframes this replaces re-ran a paint of the whole bar 60 times a
+   second for as long as the voice was speaking, which is the one thing
+   a panel that is up during every sentence must not cost.
+
+   voice.js puts .voice-speaking on the stage for exactly as long as an
+   utterance is playing — including clearing it on a cancel, which does
+   not always fire onend — so this can never outlive its line. */
+.game-question-panel::after{
+  content:"";position:absolute;
+  left:120.12px;top:24.85px;width:524.65px;height:64.89px;   /* the plate + 6px */
+  border-radius:14px;
+  box-shadow:inset 0 0 0 2.6px rgba(37,190,230,.85),
+             inset 0 0 12px rgba(37,190,230,.35);
+  opacity:0;pointer-events:none;
+}
+.stage.voice-speaking .game-question-panel::after{
+  animation:panelSpeak 1600ms var(--ease-io) infinite;
+}
+@keyframes panelSpeak{
+  0%,100%{opacity:0}
+  50%    {opacity:1}
+}
+
+/* ONE FOCUS RING, AND IT HAS TO BE AN OUTLINE. Every control on the
+   dock is a transparent overlay with a clip-path — the octagon the
+   artwork's keys are drawn as — and clip-path clips a box-shadow away
+   with everything else, so the old three-stop shadow ring was invisible
+   on all five of them. `outline` is not clipped. */
+.direction-button:focus-visible,.go-button:focus-visible,
+.step-btn:focus-visible,.move-counter:focus-visible,.ctrl-val:focus-visible{
+  outline:3px solid #FFFFFF;
+  outline-offset:1px;
+}
+
+/* tutorial highlight. The ring is drawn around the module — the painted
+   key and its readout together — which is what .tut-hi lands on: see
+   highlight() in ui.js, where a direction gets it on ctrlMap[d].root and
+   GO gets it on the button itself. */
+.tut-hi{position:relative;z-index:4}
+.tut-hi::after{
+  content:"";position:absolute;inset:-8px;border-radius:20px;
+  border:3.5px solid #FFF3C4;
+  box-shadow:0 0 0 4px rgba(255,243,196,.28),0 0 22px rgba(255,243,196,.55);
+  pointer-events:none;
+  animation:tutPulse 2000ms var(--ease-io) infinite;
+}
+@keyframes tutPulse{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.035)}}
+/* THE AIRCRAFT, SENT AWAY FOR THE LESSON. See CG.showPlane() in
+   game.js. A transition rather than a cut, because it leaves in the
+   middle of a sentence about something else and a disappearing aircraft
+   would pull the eye straight back to it. pointer-events go too: it
+   must not sit over a chart the learner is being asked to tap. */
+.plane-holder.plane-away{
+  opacity:0;pointer-events:none;
+  transition:opacity 520ms var(--ease-out);
+}
+
+/* IDLE HAND NUDGE — assets/handNudge.webp
+   ------------------------------------------------------------------
+   THE OFFSET IS MEASURED, NOT GUESSED. UI.handAt() sets left/top to
+   the point being pointed AT, so the artwork has to be shifted until
+   its fingertip lands there. The supplied file is 254x358 and its
+   topmost opaque pixel sits at x=95, y=6 — 37.4% across, 1.7% down —
+   read straight off the alpha channel. At the 64px width below that is
+   24px left and effectively nothing vertically, which is why the
+   translate is -24px,0 and why the whole element is 64x90: 90 keeps the
+   file's own 254:358 aspect, so the hand is never stretched.
+
+   Change the artwork and these three numbers change with it: width,
+   height (width / 0.709), and the x offset (0.374 x width). */
+.hand{
+  position:absolute;left:0;top:0;
+  width:64px;height:90px;
+  pointer-events:none;
+  transform:translate(-24px,0);
+  opacity:0;transition:opacity 240ms;
+}
+.hand.show{opacity:1;animation:handNudge 1500ms var(--ease-io) infinite}
+/* The artwork is a thin gold outline and it has to read over a cream
+   dock as well as over open water, so it keeps a shadow of its own.
+   Static, so it is rasterised once — the nudge animates transform. */
+.hand img{
+  width:100%;height:100%;display:block;
+  filter:drop-shadow(0 3px 5px rgba(8,45,70,.45));
+}
+@keyframes handNudge{0%,100%{transform:translate(-24px,0)}50%{transform:translate(-24px,11px)}}
+
+/* ---------------- SCREENS ---------------- */
+.screen{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:30}
+.screen[hidden]{display:none}
+
+/* The runway is already up underneath by the time this runs — see
+   the approach has already played and the world is already up, so this
+   is a cross-dissolve straight into the first mission. */
+.screen-start{transition:opacity 600ms var(--ease-out)}
+
+/* ===================================================================
+   THE LOADING GAUGE  (§2)
+
+   It sits in the play button's slot, so revealing the button is a swap
+   in place with no layout shift — the eye stays where it already is.
+   Same cream/turquoise language as the dock, because this is the first
+   thing the player sees and it should already look like the game.
+   =================================================================== */
+.play-slot{
+  /* EXACTLY where the button used to be — (960, 600) in design space,
+     the coordinates it carried before it moved in here. That is what
+     makes the reveal a swap in place rather than a jump: the eye is
+     already looking at this spot.
+
+     Design px, not vw: the stage is a fixed 1920x1080 canvas scaled by
+     one transform, so px here are already responsive and a viewport
+     unit would change this panel's proportion against the artwork as
+     the window resized. */
+  position:absolute;left:960px;top:600px;transform:translate(-50%,-50%);
+  display:grid;place-items:center;
+  width:340px;min-height:132px;
+}
+/* while loading there is no artwork behind it, so the stage's own
+   turquoise is the ground and the gauge is the only thing on it */
+.stage[data-screen="loading"] .screen-start{background:#2BC4E4}
+.load-gauge{
+  /* narrower than the slot, and now only as tall as the bar it holds —
+     the caption and the percentage are gone, so the padding that was
+     spacing three stacked things is down to a rim around one. */
+  width:300px;
+  display:grid;justify-items:center;
+  padding:12px 14px;
+  border-radius:999px;
+  background:linear-gradient(180deg,rgba(255,251,234,.94),rgba(255,245,216,.90));
+  border:2.5px solid var(--ctl-cream-rim);
+  box-shadow:0 5px 0 rgba(126,99,57,.18),0 10px 20px rgba(13,69,99,.20);
+  font-family:var(--font-ctl);
+  animation:gaugeIn 420ms var(--ease-out) both;
+}
+.load-gauge[hidden]{display:none}
+@keyframes gaugeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.load-gauge-track{
+  width:100%;height:16px;border-radius:999px;overflow:hidden;
+  background:linear-gradient(180deg,#E4D7B6,#F0E7D2);
+  border:2px solid var(--ctl-well-rim);
+  box-shadow:inset 0 2px 0 rgba(0,0,0,.06);
+}
+.load-gauge-track i{
+  display:block;height:100%;width:0%;
+  border-radius:999px;
+  background:linear-gradient(180deg,var(--go-top),var(--go-main) 52%,var(--go-bottom));
+  box-shadow:inset 0 2px 0 rgba(255,255,255,.34);
+  /* the bar is driven from real byte counts, so this only smooths the
+     step between two reports — it must never outrun the data */
+  transition:width 140ms linear;
+}
+/* ===================================================================
+   THE START BUTTON  (ITEM 15)
+
+   No word on it. The supplied button artwork already reads as "press
+   me", and "PLAY" underneath it was a second label for the same idea —
+   so the text is gone and the button carries itself.
+
+   In its place: a slow breath, a warm glow, and two rings that expand
+   out of it and fade. The rings are ::before/::after on the slot rather
+   than on the button, so the button's own transform stays free for
+   hover and press — putting them on the button would have meant its
+   scale animation dragging the rings around with it.
+   =================================================================== */
+.play-btn[hidden]{display:none}
+.play-btn.play-in{animation:playPop 460ms cubic-bezier(.18,.86,.24,1.06) both}
+
+/* the breath, and the glow that goes with it */
+.play-btn:not([hidden]) img{
+  animation:playIdle 3200ms ease-in-out 400ms infinite;
+}
+/* THE WARM GLOW IS A HALO BEHIND THE BUTTON, NOT AN ANIMATED FILTER.
+
+   It used to be the second stop of a two-stop `drop-shadow` animated
+   from 10px to 22px of blur, forever, on the first screen the player
+   ever sees. A blur is the one thing the compositor cannot help with:
+   every frame re-ran a 22px gaussian over the artwork on the CPU, and
+   it did so while `playIdle` was scaling that same element, so nothing
+   could be cached between frames either.
+
+   A radial gradient with its opacity animated is the same picture for
+   none of the cost — and it is the same picture specifically because
+   this button is a circle. A shape-hugging glow and a radial halo are
+   only distinguishable around a shape that is not round.
+
+   The button's own cast shadow stays a real drop-shadow on the <img>:
+   it is static, so it is rasterised once, and it hugs the artwork's
+   alpha the way a painted-on ellipse could not. */
+.play-btn::before{
+  content:"";position:absolute;
+  left:50%;top:95px;                 /* the image's own centre */
+  width:250px;height:250px;margin:-125px 0 0 -125px;
+  border-radius:50%;pointer-events:none;z-index:-1;
+  background:radial-gradient(circle,
+    rgba(255,243,196,.55) 0 34%,
+    rgba(255,243,196,.22) 56%,
+    rgba(255,243,196,0)   72%);
+  opacity:.42;
+  animation:playHalo 3200ms ease-in-out 400ms infinite;
+}
+@keyframes playHalo{
+  0%,100%{opacity:.42;transform:scale(.94)}
+  50%    {opacity:1;  transform:scale(1)}
+}
+
+/* THE RINGS. Two, offset by half the cycle, so one is always leaving
+   as the other starts — a steady beacon rather than a blink. They are
+   pointer-events:none so they can never take the click. */
+.play-slot::before,
+.play-slot::after{
+  content:"";
+  position:absolute;left:50%;top:50%;
+  width:190px;height:190px;margin:-95px 0 0 -95px;
+  border-radius:50%;
+  border:3px solid rgba(255,243,196,.85);
+  pointer-events:none;opacity:0;
+}
+.play-slot.rings-live::before{animation:playRing 2600ms ease-out infinite}
+.play-slot.rings-live::after {animation:playRing 2600ms ease-out 1300ms infinite}
+@keyframes playRing{
+  0%  {transform:scale(.86);opacity:0}
+  18% {opacity:.55}
+  100%{transform:scale(1.75);opacity:0}
+}
+@keyframes playPop{
+  0%  {opacity:0;transform:scale(.82)}
+  62% {opacity:1;transform:scale(1.04)}
+  100%{opacity:1;transform:scale(1)}
+}
+.screen-start.leaving{opacity:0;pointer-events:none}
+.start-art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+  opacity:0;animation:artIn 900ms var(--ease-out) 120ms forwards}
+@keyframes artIn{from{opacity:0;transform:scale(1.02)}to{opacity:1;transform:none}}
+
+/* The button now lives inside .play-slot, which centres it — so it is
+   NOT self-positioned any more. It used to be absolute at (960,600)
+   with a translate(-50%,-50%) that every hover and press state had to
+   repeat; inside the slot those states are a plain scale(), which is
+   both simpler and what let the pop-in be written as one keyframe.
+   The old timed entry animation is gone with it: the button no longer
+   appears on a delay, it appears when the assets are actually here. */
+.play-btn{
+  position:relative;
+  /* The halo below is z-index:-1 so it paints behind the <img>. Without
+     a stacking context here that -1 would escape to the nearest one and
+     put the glow behind the title artwork instead of behind the button.
+     `isolation` creates the context without the side effects a
+     transform or an opacity would bring. */
+  isolation:isolate;
+  width:300px;height:auto;padding:0;background:none;border:0;cursor:pointer;
+  display:grid;justify-items:center;gap:4px;
+  transition:transform var(--t-hover) var(--ease-out);
+}
+.play-btn img{
+  width:190px;height:auto;display:block;
+  filter:drop-shadow(0 10px 20px rgba(8,45,70,.45));
+  animation:playIdle 3200ms ease-in-out 1200ms infinite;   /* slow idle pulse */
+}
+@keyframes playIdle{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+.play-btn:disabled{cursor:default}
+.play-btn:hover:not(:disabled){transform:scale(1.05)}
+
+/* THE PRESS — a physical button being pushed IN.
+
+   Three things move together, which is what separates a press from a
+   shrink: the button goes down AND slightly back (translateY), its
+   drop-shadow shortens because it is closer to the surface it sits on,
+   and the idle breath stops dead — a button cannot be pulsing gently
+   while it is under a finger.
+
+   `:active` is here for the pointer, but it cannot carry this alone:
+   the click starts the cinematic and fades the whole start screen in
+   the same frame, so the state is gone before the eye has it. The
+   `.pressed` class is the same look, put on at the click and held for
+   one readable beat by startGame() — so the button is still down as
+   the screen leaves, the way a real one would be. */
+.play-btn:active:not(:disabled),
+.play-btn.pressed{
+  transform:scale(.93) translateY(4px);
+  transition-duration:var(--t-press);
+}
+.play-btn:active:not(:disabled)::before,
+.play-btn.pressed::before{animation:none;opacity:.42}
+.play-btn:active:not(:disabled) img,
+.play-btn.pressed img{
+  animation:none;
+  transform:scale(.98);
+  filter:drop-shadow(0 3px 6px rgba(8,45,70,.55));
+  transition:transform var(--t-press) var(--ease-out),
+             filter    var(--t-press) var(--ease-out);
+}
+
+/* temporary fallback if the supplied start artwork is missing.
+   Clearly separated so the PNG can simply be dropped back in. */
+.screen-start.art-missing{background:radial-gradient(120% 100% at 50% 20%,#4FE0F2,#1198C4)}
+.screen-start.art-missing .start-art{display:none}
+.screen-start.art-missing::before{
+  content:"CO-ORDINATE GEOMETRY";
+  position:absolute;top:20%;left:50%;transform:translateX(-50%);
+  font-size:86px;font-weight:900;letter-spacing:.02em;color:var(--cream);
+  text-shadow:0 6px 0 var(--navy),0 16px 30px rgba(8,45,70,.45);white-space:nowrap;
+}
+
+/* completion */
+.screen-complete{background:rgba(9,44,68,.22);animation:fadeIn 420ms both}
+.complete-card{
+  width:840px;padding:38px 48px 34px;text-align:center;
+  border-radius:26px;
+  background:linear-gradient(180deg,var(--cream-hi),var(--cream));
+  border:3.5px solid var(--ui-stroke);
+  box-shadow:inset 0 0 0 3px rgba(245,138,34,.3),var(--ui-shadow-lg);
+  /* NB: not panelIn — that keyframe carries the mission strip's
+     translateX(-50%) and would shove this flex-centred card left. */
+  animation:cardIn 320ms var(--ease-out) both;
+}
+@keyframes cardIn{
+  from{opacity:0;transform:translateY(-14px) scale(.97)}
+  to{opacity:1;transform:none}
+}
+.complete-kicker{margin:0;font-size:20px;font-weight:900;letter-spacing:.22em;color:rgba(22,55,91,.55)}
+.complete-title{margin:6px 0 12px;font-size:var(--fs-hero);line-height:1;font-weight:900;color:var(--navy);letter-spacing:.02em}
+.complete-line{margin:0 auto;max-width:660px;font-size:26px;font-weight:700;color:rgba(22,55,91,.82)}
+.complete-actions{margin-top:26px;display:flex;gap:16px;justify-content:center}
+.complete-actions .btn{height:64px;font-size:25px;padding:0 34px}
+
+/* loading */
+
+/* hidden gameplay layers while on start/loading */
+/* LOADING — a bare stage. FLOW §E has the environment materialise
+   AROUND the arriving aircraft, so neither the environment nor the
+   title artwork (which is a picture of that environment) may be up
+   while the assets load. Only the gauge is. */
+.stage[data-screen="loading"] .layer-bg,
+.stage[data-screen="loading"] .layer-water,
+.stage[data-screen="loading"] .layer-terrain,
+.stage[data-screen="loading"] .layer-clouds,
+.stage[data-screen="loading"] .start-art,
+.stage[data-screen="loading"] .layer-field,
+.stage[data-screen="loading"] .layer-ui,
+.stage[data-screen="loading"] .chart-veil,
+.stage[data-screen="loading"] .plane-holder,
+.stage[data-screen="start"] .layer-field,
+.stage[data-screen="start"] .layer-ui,
+/* the panel tint belongs to the chart, so it has no business being up
+   while the loading gauge is. It used to be covered by the full-screen
+   loader; with the gauge on the start screen instead, the dark plate
+   showed through for as long as the start artwork took to arrive. */
+.stage[data-screen="start"] .chart-veil,
+.stage[data-screen="start"] .plane-holder{opacity:0;pointer-events:none}
+
+/* An <img> waiting for its blob has no src at all, and a src-less image
+   paints the browser's broken icon plus its alt text — a flash of
+   "Co-ordinate Geometry" in the top-left corner on every boot. Nothing
+   to show is better than something wrong. */
+/* THE hidden ATTRIBUTE HAS TO WIN.
+   Setting `display` on an element defeats the UA's [hidden] rule, and
+   this file does that all over: .tray, .hand, .screen, .coord-tag,
+   .origin-tap, .play-btn all set display and all use hidden. Four of
+   them carried their own .x[hidden]{display:none} guard; .tray and
+   .hand did not, so an EMPTY DRAG TRAY rendered as a small dark pill
+   at the bottom of the stage through every mission, and the idle hand
+   was never really taken away. One rule instead of six, so the next
+   element to use hidden cannot reintroduce it. */
+/* ===================================================================
+   THE ORIGIN TAP TARGET  (deck page 25, "Tap where the two axes meet")
+   -------------------------------------------------------------------
+   THIS HAD NO RULES AT ALL and the beat could not be completed. The
+   button carries no text and showOriginTap only sets left/top, so with
+   no width or height it laid out 0x0 — present, positioned, and
+   impossible to hit. The lesson waits on it, so the arc simply stopped
+   there.
+
+   It is invisible on purpose: the deck marks the spot with the orange
+   beacon already on the chart, and a second visible ring on top of it
+   would read as a different object. What this provides is the hit area.
+   =================================================================== */
+.origin-tap{
+  position:absolute;
+  /* centred on the origin, since showOriginTap sets left/top to it */
+  transform:translate(-50%,-50%);
+  width:84px;height:84px;          /* comfortably over the 70px floor */
+  border:none;background:transparent;
+  border-radius:50%;
+  cursor:pointer;
+  z-index:24;                      /* above the chart, below the dock */
+  -webkit-tap-highlight-color:transparent;
+}
+/* a quiet ring while it waits, so a child who has not spotted the
+   beacon still sees that something here is askable */
+.origin-tap::after{
+  content:"";position:absolute;inset:8px;border-radius:50%;
+  border:3px solid rgba(255,214,110,.55);
+  animation:originAsk 1500ms var(--ease-io) infinite;
+}
+@keyframes originAsk{
+  0%,100%{transform:scale(.86);opacity:.45}
+  50%    {transform:scale(1.06);opacity:.95}
+}
+.origin-tap:hover::after{border-color:rgba(255,224,140,.95)}
+.origin-tap:active{transform:translate(-50%,-50%) scale(.94)}
+.origin-tap:focus-visible{
+  outline:none;
+  box-shadow:0 0 0 4px rgba(255,255,255,.75),0 0 0 7px rgba(76,150,195,.35);
+}
+
+[hidden]{display:none!important}
+img:not([src]){visibility:hidden}
+
+/* THE INTRO STATE
+   During the takeoff the aircraft is the one thing that must be seen,
+   so it is the one game layer left visible. The chart, the dock and the
+   panel tint are all still to come; the terrain and its cloud cover are
+   held back until landfall, when they fly in. */
+/* TWO CINEMATIC STATES, because the two need opposite things.
+
+   APPROACH (boot, js/intro.js) — every world layer's opacity is driven
+   PER FRAME as the world materialises, so the stylesheet must not fight
+   it. Only the interface and the title artwork are held back. */
+.stage[data-screen="approach"] .layer-ui,
+.stage[data-screen="approach"] .start-art{opacity:0;pointer-events:none}
+
+/* ARRIVAL (on START, js/arrival.js) — the world is already up and
+   staying up; what is held back is the chart, the dock and the panel
+   tint, plus the headlands until landfall releases them. */
+.stage[data-screen="intro"] .layer-field,
+.stage[data-screen="intro"] .layer-ui,
+.stage[data-screen="intro"] .chart-veil,
+.stage[data-screen="intro"] .layer-terrain,
+.stage[data-screen="intro"] .layer-clouds{opacity:0;pointer-events:none}
+/* land ho. The extra attribute keeps this above the rule it overrides
+   on specificity rather than on source order. */
+.stage[data-screen="intro"].intro-land .layer-terrain,
+.stage[data-screen="intro"].intro-land .layer-clouds{opacity:1}
+.chart-veil,.layer-terrain,.layer-clouds{transition:opacity 620ms var(--ease-out)}
+.layer-ui,.plane-holder{transition:opacity 460ms var(--ease-out)}
+
+/* rotate hint (very narrow portrait only) */
+#rotateHint{position:fixed;inset:0;z-index:60;display:grid;place-items:center;
+  background:#0E2740;color:var(--cream);text-align:center;font-weight:800;font-size:22px}
+#rotateHint[hidden]{display:none}
+#rotateHint span{font-size:16px;font-weight:700;opacity:.7}
+
+/* ===================================================================
+   THE ARRIVAL  (intro only)
+
+   Five beats, one continuous flight: four seconds inbound above the
+   sea, the runway fading up ahead, touchdown, the rollout, and the
+   dissolve into the game.
+
+   THE RUNWAY IS SHOWN WHOLE, AT FULL SCREEN, AND NEVER MOVES. It is a
+   fixed camera on the entire strip. There is no dolly, because any
+   zoom above 1 crops the artwork and the point of the shot is that you
+   can see the runway end to end. The motion is the aircraft crossing
+   the frame; the artwork's own painted perspective — 258px of tarmac
+   at the far threshold against 300px at the near one — is what makes
+   it shrink as it runs away up the strip.
+
+   GEOMETRY, MEASURED FROM THE RUNWAY ARTWORK ITSELF
+   The artwork is 1672x941 - exactly 16:9 - so it fills the 1920x1080
+   canvas with no crop. Reading its pixels: the tarmac centreline is at
+   x = 0.497w, i.e. 954px on the stage; the strip runs from y = 53px
+   (far threshold) to y = 1041px (near threshold); and it is 258px wide
+   at the far end against 300px at the near one. That last pair is the
+   important one - a ratio of 0.86 means this is a near-overhead view
+   with very little perspective, so shrinking the aircraft to sell speed
+   would be a lie. The ground moves instead. See .runway-art.
+   =================================================================== */
+/* The LAYER carries the fade, not the image inside it: the heat haze
+   is a sibling of the artwork, and fading only the artwork would leave
+   the haze shimmering over open sea in the first scene. */
+.layer-runway{pointer-events:none;overflow:hidden;will-change:opacity}
+/* Wingspan is driven every frame during the takeoff, so its eased
+   width transition has to be out of the way or the aircraft lags a
+   frame and a half behind its own flight path. */
+.stage[data-screen="intro"] #plane{transition:none}
+/* FULL SCREEN, WHOLE, AND UNSCALED.
+
+   The source is 1672x941 and the canvas is 1920x1080 - 1.7768 against
+   1.7778 - so cover fills the width exactly and trims 0.6px off the
+   height. That is the entire crop: every painted metre of the runway,
+   both threshold bars and both edge lines are on screen at once.
+
+   No transform. The dolly that used to live here scaled to 1.28, which
+   pushed 22% of the artwork outside the frame - including the far
+   threshold the aircraft is supposed to be landing over. */
+.runway-art{
+  position:absolute;left:0;top:0;width:100%;height:100%;
+  object-fit:cover;
+  backface-visibility:hidden;
+}
+
+/* Heat coming off the tarmac while the engines are held against the
+   brakes. Sized to the measured strip: x 42.3% to 57.1% of the frame. */
+.rw-heat{
+  position:absolute;left:42.3%;width:14.8%;top:24%;height:50%;
+  background:linear-gradient(to top,rgba(255,255,255,.18),rgba(255,255,255,0));
+  filter:blur(8px);
+  animation:rwHeat 2.6s ease-in-out infinite;
+}
+@keyframes rwHeat{
+  0%,100%{opacity:.30;transform:translateY(0) scaleY(1)}
+  50%    {opacity:.64;transform:translateY(-12px) scaleY(1.10)}
+}
+/* With the camera fixed and the ground still, the haze can simply run
+   for the whole runway scene — it is no longer the one thing in frame
+   standing still. It fades in and out with the layer around it. */
+
+/* Tyre smoke off the mains: a burst at touchdown, then trailing puffs
+   thinning out through the rollout. It drifts DOWN the frame because
+   the aircraft is travelling UP it — smoke goes behind you, not ahead,
+   so reversing the flight reverses this too. */
+.rw-wake{position:absolute;inset:0}
+.rw-puff{
+  position:absolute;width:74px;height:74px;margin:-37px 0 0 -37px;border-radius:50%;
+  background:radial-gradient(50% 50% at 50% 50%,
+    rgba(255,255,255,.58),rgba(214,232,240,.22) 56%,rgba(214,232,240,0) 76%);
+  animation:rwPuff 900ms var(--ease-out) both;
+}
+/* the touchdown burst: bigger, and it hangs a little longer */
+.rw-puff.big{
+  width:118px;height:118px;margin:-59px 0 0 -59px;
+  animation-duration:1150ms;
+}
+@keyframes rwPuff{
+  from{transform:scale(.32);opacity:.88}
+  to  {transform:scale(2.5) translateY(70px);opacity:0}
+}
+
+/* ---- the cinematic layers ----------------------------------------
+   Two of them, one either side of the aircraft, because depth is the
+   whole point: cloud passing BEHIND reads as distance, cloud passing
+   IN FRONT reads as speed. Split like this, five puffs do the work of
+   twenty. */
+.layer-cine-back,.layer-cine{pointer-events:none;overflow:hidden}
+
+/* Built from the same three blurred blobs as the ambient clouds, so a
+   puff that rushes the camera is recognisably the same weather. */
+.cine-puff{
+  position:absolute;width:440px;height:186px;margin:-93px 0 0 -220px;
+  filter:drop-shadow(0 10px 22px rgba(8,45,70,.14));
+  will-change:transform,opacity;
+  animation:cinePuff var(--d,2200ms) cubic-bezier(.36,.05,.62,1) both;
+}
+.cine-puff i{
+  position:absolute;border-radius:50%;
+  background:radial-gradient(60% 60% at 42% 34%,
+    rgba(255,255,255,.96),rgba(255,255,255,.62) 62%,rgba(255,255,255,0) 78%);
+}
+.cine-puff i:nth-child(1){left:0;top:26%;width:56%;height:74%}
+.cine-puff i:nth-child(2){left:28%;top:0;width:52%;height:100%}
+.cine-puff i:nth-child(3){left:58%;top:22%;width:44%;height:70%}
+/* one keyframe, five different flights: the vector, the final scale,
+   the peak opacity and the duration are all set per puff */
+@keyframes cinePuff{
+  0%  {transform:translate3d(0,0,0) scale(.24);opacity:0}
+  18% {opacity:var(--o,.60)}
+  68% {opacity:var(--o,.60)}
+  100%{transform:translate3d(var(--dx,0),var(--dy,900px),0) scale(var(--k,2.6));opacity:0}
+}
+
+/* The arrival carries no caption. The tower's clearance pill used to
+   sit here; it was removed so the landing is wordless — nothing to
+   read while the aircraft is the thing to watch. */
+  to  {opacity:0;transform:translate(-50%,-12px)}
+}
+
+/* THE CLOSING DISSOLVE — a wash, not a flash.
+
+   It has a job beyond looking nice: the aircraft's station is nowhere
+   near the runway centreline, so it fades out, moves while invisible,
+   and fades back in underneath this. That means the veil has to cover
+   the WHOLE frame rather than falling off at the edges like a bloom,
+   or the move shows in the corners. Hence the flat outer stop.
+
+   1500ms against a 900ms closing beat, deliberately: it is still
+   decaying when control changes hands, so it falls away over the game
+   it has just revealed instead of being cut off at 29%. */
+.cine-flash{
+  position:absolute;inset:0;opacity:0;
+  /* ONE KNOB FOR BOTH FADES. Each has to hide a change of place, where
+     the whole frame is different on the other side, so each needs to
+     get close to opaque — and they should get equally close, or the
+     two transitions in one cinematic read as different effects. */
+  --peak:.92;
+  background:radial-gradient(150% 120% at 50% 46%,
+    rgba(255,255,255,.66),rgba(183,231,239,.54) 44%,rgba(120,200,222,.42) 100%);
+}
+
+/* THE MID FADE — sea to runway. 700ms, peaking at 43% — 301ms in —
+   which is the frame intro.js cuts the scene on. */
+.cine-flash.mid{animation:cineMid 700ms var(--ease-io) both}
+@keyframes cineMid{0%{opacity:0}43%{opacity:var(--peak)}100%{opacity:0}}
+
+/* THE CLOSING FADE — runway to game. Two seconds, and a genuine dip:
+   up over 840ms, held for 280, down over 880.
+
+   THE HOLD IS THE POINT. Control passes to the game at 960ms, inside
+   that hold, and the game's own reveals — the panel tint at 620ms, the
+   interface at 460, the chart at 420, the dock at 360 — all run to
+   completion underneath the veil. By the time it starts lifting there
+   is nothing left that is still fading in, and when it reaches zero it
+   is removed on the same frame. Nothing translucent is ever left over a
+   game you can play. */
+.cine-flash.go{animation:cineOut 2000ms var(--ease-io) both}
+@keyframes cineOut{0%{opacity:0}42%,56%{opacity:var(--peak)}100%{opacity:0}}
+
+/* ---- landfall ------------------------------------------------------
+   The headlands fly in from off-frame to the exact positions they hold
+   for the rest of the game, so the cinematic never has to cut: these
+   ARE the game's mountains. Each keyframe therefore has to restate the
+   element's own base transform - mtn-r is mirrored and rotated - or the
+   animation would silently unmirror the right-hand island. */
+@keyframes mtnInL{
+  0%  {opacity:0;transform:translate(-140px,-112px) scale(.94)}
+  100%{opacity:1;transform:translate(0,0) scale(1)}
+}
+@keyframes mtnInR{
+  0%  {opacity:0;transform:translate(140px,-120px) scale(.94) scaleX(-1) rotate(4deg)}
+  100%{opacity:1;transform:translate(0,0) scale(1) scaleX(-1) rotate(4deg)}
+}
+/* Small offsets and a long, soft ease: land coming into view, not land
+   being thrown at the camera. It reads under the closing dissolve, so
+   it only has to motivate the cut, not carry it. */
+.stage.intro-land .mtn-l{animation:mtnInL 1800ms cubic-bezier(.25,.9,.30,1) both}
+.stage.intro-land .mtn-r{animation:mtnInR 1800ms cubic-bezier(.25,.9,.30,1) both}
+/* the shore break does NOT fly in with the islands - it is painted at
+   their final coastline - so it waits until they have seated */
+.stage.intro-land .surf{animation:fadeIn 620ms 940ms var(--ease-out) both}
+
+/* ===================================================================
+   THE BRIEFING  (intro only)
+
+   Swifty, what she says, and the soft water she says it over. Played
+   on START, ahead of the arrival - see js/briefing.js for the beats.
+
+   THE BLUR IS A CLASS, NOT A DRIVEN VALUE, and that is a performance
+   decision rather than a stylistic one. filter:blur(18px) on a
+   1920x1080 image is a full-frame gaussian; written from the animation
+   frame it would be re-rasterised sixty times a second for six
+   seconds. Put on once with a transition, it is rasterised twice - in
+   and out - and composited for free in between.
+
+   AND THE WRINKLES COME OFF RATHER THAN GOING SOFT. .layer-water holds
+   the swell, the caustics and the glints, and every one of them is
+   animating. Blurring THAT layer would re-blur it every frame no
+   matter how the blur got there, so it is faded out instead: at 18px
+   there is nothing left of a 2px glint anyway, and this way the cost
+   is an opacity.
+   =================================================================== */
+.layer-brief{pointer-events:none}
+
+/* SCOPED TO THE INTRO SCREEN, because js/intro.js drives #bgImg and
+   .layer-water frame by frame during the approach and a transition
+   there would put them a frame and a half behind their own cinematic -
+   the same trap #plane's width transition sets. The approach is
+   data-screen="approach"; this only ever applies at "intro". */
+.stage[data-screen="intro"] #bgImg{
+  transition:filter 460ms var(--ease-io),transform 460ms var(--ease-io);
+}
+.stage[data-screen="intro"] .layer-water{transition:opacity 460ms var(--ease-io)}
+/* scale(1.06) IS NOT DECORATION. A blur samples outside the element as
+   transparent, so a blurred full-frame image loses its own edges and
+   lets the stage's flat #2BC4E4 show through as a soft border. Scaling
+   past the frame is what keeps the water reaching the corners. */
+.stage.brief-live #bgImg{filter:blur(18px);transform:scale(1.06)}
+.stage.brief-live .layer-water{opacity:0}
+/* perf-lite has already told us this device cannot hold 60fps; a
+   full-frame gaussian is exactly the wrong thing to hand it. The scrim
+   below carries the whole "look here" job on its own there. */
+.stage.perf-lite.brief-live #bgImg{filter:none;transform:none}
+
+/* The scrim does two jobs: it seats Swifty against the water, and it
+   drops the water's luma far enough for cream text to clear it. It
+   lives on the layer rather than on a child so it appears and goes
+   with the beat. */
+.layer-brief::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(120% 104% at 30% 62%,
+    rgba(3,52,84,.06) 0%,rgba(3,52,84,.20) 46%,rgba(3,52,84,.40) 100%);
+  opacity:0;
+  transition:opacity 460ms var(--ease-io);
+}
+.stage.brief-live .layer-brief::before{opacity:1}
+
+/* ---- Swifty -------------------------------------------------------
+   THREE ELEMENTS, THREE JOBS, and they are split this way so no
+   transform ever has to be composed with another by hand:
+
+     .swifty-holder   WHERE she is    translate3d, driven per frame
+     .swifty          HOW BIG          scale, about her own feet
+     .swifty-sheet    WHICH POSE       translate3d inside the window
+
+   .swifty is the window: 372x382, anchored at 206,366. Every pose is
+   translated so its EYES land on 206 across and its FEET on 366 down -
+   the reasoning, and the measurements behind it, are in
+   js/briefing.js. left/top put that anchor on the holder's origin, and
+   transform-origin puts the scale there too, so changing the scale
+   never slides her sideways.
+
+   THE WINDOW DOES NOT DO THE CLIPPING; clip-path on the sheet does,
+   cut to each pose's own measured box - see js/briefing.js, which also
+   records what went wrong when a cell grid did it instead. overflow is
+   hidden here only as a backstop. */
+.swifty-holder{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
+.swifty{
+  position:absolute;left:-206px;top:-366px;width:372px;height:382px;
+  overflow:hidden;
+  transform-origin:206px 366px;
+  /* on the WINDOW, so the shadow is cast by the visible pose rather
+     than by the whole sheet */
+  filter:drop-shadow(0 16px 20px rgba(6,44,72,.32));
+  will-change:transform;
+}
+.swifty-sheet{
+  position:absolute;left:0;top:0;width:1448px;height:1086px;
+  will-change:transform;
+}
+
+/* ---- what she says ------------------------------------------------
+   SWIFTY'S OWN COLOURS, read off her artwork rather than picked: the
+   body teal #00BBAA/#11DDBB, the belly yellow #FFDD44, and the cream
+   #FFFFEE that her eyes are painted in - which is near enough
+   --cream-hi that the rim belongs to the game's UI as well as to her.
+
+   The greeting takes the yellow and the two working lines take the
+   cream, so the line that is only a greeting cannot be mistaken for
+   the line that is an instruction. */
+.brief-bubble{
+  position:absolute;left:726px;top:300px;
+  /* IT HUGS ITS OWN LINES. Fixed at 1000px it was half empty teal —
+     the longest line sets about 765px including the padding — and a
+     bubble with a void in it reads as a bubble waiting for more text.
+     max-content sizes to the longest line; the max-width is the room
+     left on the canvas from left:726, so a longer line wraps rather
+     than running off the frame. */
+  width:max-content;max-width:930px;
+  box-sizing:border-box;
+  padding:32px 46px 36px;
+  border:7px solid var(--cream-hi);
+  border-radius:40px;
+  background:linear-gradient(180deg,#13DFC0 0%,#00BFAE 54%,#00A296 100%);
+  box-shadow:0 9px 0 rgba(0,105,97,.50),0 26px 46px rgba(4,48,74,.32);
+  opacity:0;
+  /* IT GROWS OUT OF THE TAIL, which is on the left at 62% down - so
+     the bubble opens away from Swifty instead of inflating around its
+     own middle. js/briefing.js drives both the opacity and the scale. */
+  transform-origin:0 62%;
+  will-change:transform,opacity;
+}
+/* The tail is a rounded square rotated 45deg with two of its borders
+   showing, which gives a rim that joins the bubble's own without a
+   mitre to line up. It is a child, so it paints over the bubble's left
+   border and hides the joint. */
+.brief-bubble::after{
+  content:'';position:absolute;left:-27px;top:62%;
+  width:46px;height:46px;
+  background:#00BAAA;
+  border-left:7px solid var(--cream-hi);
+  border-bottom:7px solid var(--cream-hi);
+  border-bottom-left-radius:9px;
+  transform:translateY(-50%) rotate(45deg);
+}
+.brief-hello{
+  margin:0 0 4px;
+  font-family:var(--font);font-weight:900;font-size:50px;line-height:1.1;
+  color:#FFE066;
+  text-shadow:0 3px 0 rgba(0,98,90,.55);
+}
+.brief-line{
+  margin:0;
+  font-family:var(--font);font-weight:800;font-size:42px;line-height:1.24;
+  color:var(--cream-hi);
+  text-shadow:0 3px 0 rgba(0,98,90,.50);
+}
+.brief-hello,.brief-line{opacity:0}
+
+/* Reduced motion: js/briefing.js already plays the beat still, and the
+   blur is the one thing left that moves. It keeps the scrim, so Swifty
+   is still seated and the text still clears the water. */
+@media (prefers-reduced-motion:reduce){
+  .stage.brief-live #bgImg{filter:none;transform:none}
+  .stage[data-screen="intro"] #bgImg,
+  .stage[data-screen="intro"] .layer-water,
+  .layer-brief::before{transition:none}
+}
+
+/* ===================================================================
+   GPU COMPOSITING  (§4)
+
+   WHAT DOES NOT APPLY HERE, and why it is worth writing down: the
+   ghosting failure §4 describes needs a 3D-rotated face whose animated,
+   filtered children get their own layers and so ignore the parent's
+   backface-visibility. This project has NO 3D transforms — no rotateX,
+   rotateY, rotate3d or perspective anywhere (asserted in the test
+   suite, so it cannot be introduced quietly). The two
+   backface-visibility declarations are rasterisation hints on the water
+   overlays, not face culling. There is likewise nothing to "window":
+   one screen, no navigation.
+
+   WHAT DOES APPLY: sixteen elements carry both a filter and an
+   animation, which is sixteen compositing layers the GPU holds
+   textures for, and six carry will-change on top of that. The ones
+   that belong to the start screen (.play-btn img and its rings) are
+   inside a container that goes to display:none when finished, which
+   releases their layers outright — opacity:0 would not have.
+
+   The ambient ones — water, caustics, glint, surf — animate for as long
+   as the page is open, and there is no state in which they are not
+   wanted. So the saving available is the other axis: stop compositing
+   entirely when nobody is looking at it.
+   =================================================================== */
+.stage.page-idle .swell,
+.stage.page-idle .caustic,
+.stage.page-idle .glint,
+.stage.page-idle .surf-band,
+.stage.page-idle .rw-heat,
+.stage.page-idle .cloud,
+.stage.page-idle #plane,
+.stage.page-idle .go.armed{animation-play-state:paused}
+/* and hand the compositor back its hints while paused */
+.stage.page-idle .layer-water > *,
+.stage.page-idle .cloud{will-change:auto}
+
+/* ===================================================================
+   THE IDLE PAUSE, EXTENDED
+
+   page-idle came from `visibilitychange` — nobody is looking, stop
+   compositing. The same argument holds in three more states, and they
+   are cheaper to detect than a tab switch:
+
+     loading    the ocean is not on screen yet
+     approach   the intro cinematic; the world is fading up under it
+     start      the title art covers the stage
+
+   In each of those the ambient water is either hidden or irrelevant,
+   and on a weak machine the intro cinematic is exactly where a first
+   impression is formed. The selector list is the same one page-idle
+   uses, so the two states can never drift apart.
+   =================================================================== */
+.stage[data-screen="loading"] .swell,
+.stage[data-screen="loading"] .caustic,
+.stage[data-screen="loading"] .glint,
+.stage[data-screen="loading"] .surf-band,
+.stage[data-screen="loading"] .cloud,
+.stage[data-screen="approach"] .swell,
+.stage[data-screen="approach"] .caustic,
+.stage[data-screen="approach"] .glint,
+.stage[data-screen="approach"] .surf-band,
+.stage[data-screen="approach"] .cloud,
+.stage[data-screen="start"] .swell,
+.stage[data-screen="start"] .caustic,
+.stage[data-screen="start"] .glint,
+.stage[data-screen="start"] .surf-band,
+.stage[data-screen="start"] .cloud{animation-play-state:paused}
+/* and the compositor hints go back with them */
+.stage[data-screen="loading"] .layer-water > *,
+.stage[data-screen="approach"] .layer-water > *,
+.stage[data-screen="start"] .layer-water > *,
+.stage[data-screen="loading"] .cloud,
+.stage[data-screen="approach"] .cloud,
+.stage[data-screen="start"] .cloud{will-change:auto}
+
+/* ===================================================================
+   PERF-LITE — the low-end tier
+
+   Set from game.js by MEASURING, not by asking the device what it is:
+   the first two seconds of the intro cinematic are timed, and if the
+   average frame is over ~22ms the class goes on. Device hints
+   (deviceMemory, hardwareConcurrency) are a fallback only — they are
+   routinely wrong, and on iPads they are absent or misleading.
+
+   WHAT IT DROPS: ambient motion and decorative glow. What it must never
+   drop is content — the artwork, the layout, the colours, the aircraft,
+   the beacon and every mark that carries meaning are all still here. A
+   child on a slow tablet is playing the same game, not a stripped one.
+
+   The list below is deliberately the same shape as the reduced-motion
+   block: if something is expensive enough to turn off for a weak GPU it
+   is usually expensive enough to turn off for someone who asked for
+   less motion, and keeping the two lists parallel is how they stay
+   honest with each other.
+   =================================================================== */
+.stage.perf-lite .swell,
+.stage.perf-lite .caustic,
+.stage.perf-lite .glint,
+.stage.perf-lite .surf-band,
+.stage.perf-lite .cloud,
+.stage.perf-lite .rw-heat{animation:none}
+/* Not `animation-play-state:paused` — paused still holds the layer.
+   `animation:none` lets the compositor drop the texture entirely, which
+   on a 1920x1080 surface is ~8MB back per layer. */
+.stage.perf-lite .layer-water > *,
+.stage.perf-lite .cloud,
+.stage.perf-lite .layer-runway{will-change:auto}
+/* decorative breathing, none of which says anything */
+.stage.perf-lite .named-val,
+.stage.perf-lite .play-btn::before{animation:none}
+/* the glint is a moving highlight over the whole ocean — the single
+   most expensive decoration on the screen, and the least missed */
+.stage.perf-lite .glint{display:none}
+
+/* ---------------- reduced motion ---------------- */
+/* ONE block, deliberately. A second @media (prefers-reduced-motion)
+   block elsewhere in the file is how a rule gets quietly missed — by
+   anyone reading the file, and by anything checking it. */
+@media (prefers-reduced-motion:reduce){
+  .caustic,.swell,.glint,.cloud,.surf-band,.rp-halo,.pulse-thin,.pulse-thick,.go,.wp-pulse,.wp-ping,.play-btn img,
+  .tut-hi::after,.hand.show,#plane.bob,#plane.lost,.plane-holder.hit::after,.puff,
+  .go.armed:not(:disabled)::before,
+  .play-slot::before,.play-slot::after,.play-btn::before,
+  .axis-span-line,.axis-span-head,.axis-pip,#axisHot line.on,
+  .mission.gq-in,.move-counter.bump,.ctrl-val.bump,.go-armed-pop,
+  .stage.voice-speaking .game-question-panel::after,.mission.enter .mission-text,
+  .origin-tap::after,.route-line.lit,.plane-holder::before,
+  .mission.enter .mission-text,
+  .rw-heat,.rw-puff,.rw-puff.big,.cine-puff,
+  .cine-flash.mid,.cine-flash.go,.stage.intro-land .mtn-l,.stage.intro-land .mtn-r,
+  .stage.intro-land .surf{animation:none!important}
+  /* the chip keeps its entrance — the breath is the part that loops */
+  .named-val{animation-name:namedIn!important}
+  #axisHot line.on{opacity:1}
+  /* the numbers still have to arrive — only the counting-on goes */
+  #axisNums.counting text{animation:none!important;opacity:1!important}
+  /* the lit numeral keeps the size that marks it, without breathing */
+  #axisNums text.num-lit{animation:none!important;transform:scale(1.24)}
+  .rw-puff,.cine-puff{display:none}
+  .puff{display:none}
+  /* THE TAKEOFF. intro.js shortens the timeline to a still
+     cross-dissolve; everything that would move is stopped here. */
+  *{transition-duration:1ms!important}
+  .plane-holder{transition:transform 200ms linear!important}
+}
+
+/* ===================================================================
+   THE LESSON ARC
+   Plotted points, dashed unit measurements, drop zones, tappable
+   quadrant regions and the drag tray. All semantic colour comes from
+   the field-only tokens (--ok / --retry), never the dock's direction
+   hues — see the SEMANTIC vs DIRECTION note in :root.
+   =================================================================== */
+
+/* the chart only accepts pointer events while an activity is live */
+.layer-field.field-live{pointer-events:auto}
+.layer-field.field-live #chart{pointer-events:none}
+.layer-field.field-live .region-live,
+.layer-field.field-live .tapdot,
+.layer-field.field-live #regionLayer{pointer-events:auto}
+
+/* ---- plotted points ---------------------------------------------- */
+.plot{animation:plotIn 420ms var(--ease-out) both}
+.plot-glow{fill:rgba(245,138,34,.42);filter:url(#beaconGlow)}
+.plot-core{fill:var(--orange);stroke:#FFF6DC;stroke-width:3}
+.plot-label{
+  font:900 27px/1 var(--font-num);fill:#fff;
+  paint-order:stroke;stroke:rgba(14,39,64,.72);stroke-width:6;
+  font-variant-numeric:tabular-nums;
+}
+@keyframes plotIn{
+  0%{opacity:0;transform:scale(.4)}
+  60%{transform:scale(1.14)}
+  100%{opacity:1;transform:scale(1)}
+}
+.plot{transform-box:fill-box;transform-origin:center}
+
+/* ---- dashed unit measurement ------------------------------------- */
+.measure-line{
+  fill:none;stroke-width:4;stroke-linecap:round;
+  vector-effect:non-scaling-stroke;
+}
+.measure-x .measure-line{stroke:var(--ok)}
+.measure-y .measure-line{stroke:#7FD4FF}
+.measure-label{
+  font:900 25px/1 var(--font);text-anchor:middle;
+  paint-order:stroke;stroke:rgba(14,39,64,.70);stroke-width:6;
+}
+.measure-x .measure-label{fill:var(--ok-ring)}
+.measure-y .measure-label{fill:#CDEBFF}
+@keyframes measureDraw{to{stroke-dashoffset:0}}
+
+/* ---- the right-angle mark at the origin -------------------------- */
+.ra-mark{
+  fill:none;stroke:#FFF6DC;stroke-width:3.5;
+  vector-effect:non-scaling-stroke;
+  animation:fadeIn 340ms var(--ease-out) both;
+}
+
+/* ---- drop zones -------------------------------------------------- */
+.dz{animation:fadeIn 300ms var(--ease-out) both}
+.dz-lead{stroke:rgba(255,255,255,.62);stroke-width:2.5;vector-effect:non-scaling-stroke}
+.dz-box{
+  fill:rgba(10,44,66,.42);stroke:rgba(255,255,255,.62);
+  stroke-width:2.5;stroke-dasharray:8 7;
+  vector-effect:non-scaling-stroke;
+  transition:fill 180ms,stroke 180ms;
+}
+.dz-over .dz-box{fill:rgba(168,240,90,.26);stroke:var(--ok);stroke-dasharray:none}
+.dz-filled .dz-box{fill:rgba(10,44,66,.72);stroke:var(--ok);stroke-dasharray:none}
+.dz-wrong .dz-box{stroke:var(--retry);fill:rgba(255,194,77,.20);animation:dzShake 420ms}
+.dz-text{
+  font:900 27px/1 var(--font-num);fill:#fff;text-anchor:middle;
+  font-variant-numeric:tabular-nums;
+}
+
+/* ---- POINT DROP TARGETS (FLOW 54) ---------------------------------
+   The same .dz machinery, but the target IS a grid point rather than a
+   slot beside one, so the dashed hit ring is a circle and the caption
+   moves clear of the point instead of sitting on it. .dz-box stays on
+   the hit shape so dropZoneRect() does not need to know the difference. */
+.dz-point{r:30}
+.dz-pip{fill:rgba(255,255,255,.55);stroke:none}
+.dz-filled .dz-point{
+  fill:rgba(168,240,90,.20);stroke:var(--ok);stroke-dasharray:none;
+}
+.dz-filled .dz-pip{fill:var(--ok)}
+.dz-wrong .dz-point{fill:rgba(255,194,77,.20);stroke:var(--retry)}
+@keyframes dzShake{
+  0%,100%{transform:translateX(0)}
+  25%{transform:translateX(-7px)}
+  75%{transform:translateX(7px)}
+}
+.dz{transform-box:fill-box}
+
+/* ---- tappable quadrant regions ----------------------------------- */
+.region{fill:transparent;transition:fill 220ms}
+.region-live{cursor:pointer}
+.region-q1.region-live{fill:rgba(139,86,217,.16)}
+.region-q2.region-live{fill:rgba(232,78,78,.14)}
+.region-q3.region-live{fill:rgba(245,138,34,.15)}
+.region-q4.region-live{fill:rgba(72,190,55,.15)}
+.region-live:hover{fill:rgba(255,255,255,.20)}
+.region-idle{fill:transparent;pointer-events:none}
+.region-ok{fill:rgba(168,240,90,.40)!important}
+.region-bad{fill:rgba(255,194,77,.34)!important}
+
+/* the invitation to tap inside one region */
+.tapdot{
+  fill:rgba(255,255,255,.16);stroke:rgba(255,255,255,.55);
+  stroke-width:2;vector-effect:non-scaling-stroke;cursor:pointer;
+  transition:fill 160ms,stroke 160ms;
+  animation:tapdotIn 420ms var(--ease-out) both;
+}
+.tapdot:hover{fill:rgba(168,240,90,.40);stroke:#fff}
+@keyframes tapdotIn{from{opacity:0}to{opacity:1}}
+
+/* ---- quadrant labels --------------------------------------------- */
+.qlabel{animation:fadeIn 380ms var(--ease-out) both}
+.qlabel-roman{
+  font:900 34px/1 var(--font);fill:#fff;text-anchor:middle;
+  letter-spacing:.02em;
+  paint-order:stroke;stroke:rgba(14,39,64,.62);stroke-width:7;
+}
+.qlabel-signs{
+  font:900 30px/1 var(--font-num);fill:var(--cream-hi);text-anchor:middle;
+  paint-order:stroke;stroke:rgba(14,39,64,.62);stroke-width:7;
+}
+
+/* ---- the flown-route recap markers ------------------------------- */
+.recap{animation:plotIn 460ms var(--ease-out) both}
+.recap-dot{fill:var(--orange);stroke:#FFF6DC;stroke-width:3}
+.recap-box{fill:rgba(245,138,34,.94);stroke:rgba(14,39,64,.30);stroke-width:2}
+.recap-text{
+  font:900 26px/1 var(--font-num);fill:#fff;text-anchor:middle;
+  font-variant-numeric:tabular-nums;
+}
+.recap{transform-box:fill-box;transform-origin:center}
+
+/* ---- THE LABEL BAY (the drag tray) -------------------------------
+   It shares the bottom-centre slot with the control console, so the
+   console leaves before this arrives and comes back after it goes —
+   see dragTray()/clearDragTray() in ui.js. Layering alone was not
+   enough: the tray sits above the dock, so the arrow buttons and
+   their counters were simply visible around and behind the chips.
+
+   The plate is the console's plate — aircraft-body white, navy trim,
+   one white inset lip, the same radius — because it is the same
+   instrument family holding labels instead of controls. It used to be
+   a dark navy pill with pink buttons, which matched nothing else on
+   screen and read as a foreign panel dropped on top of the game. */
+.tray{
+  position:absolute;left:50%;bottom:26px;transform:translateX(-50%);
+  z-index:22;
+  display:flex;align-items:center;gap:18px;
+  max-width:1180px;box-sizing:border-box;
+  padding:12px 20px;border-radius:26px;
+  background:linear-gradient(180deg,rgba(255,255,255,.98) 0%,rgba(228,232,239,.98) 100%);
+  border:2px solid var(--plane-trim-soft);
+  box-shadow:
+    inset 0 2px 0 rgba(255,255,255,.95),
+    inset 0 -5px 8px rgba(0,32,112,.10),
+    0 8px 18px rgba(0,32,112,.20);
+  animation:dockIn 420ms var(--ease-out) both;
+}
+/* what the rack is holding, in the console's own label type. One word,
+   and it is the deck's own word for these things — "label" on p30,
+   "point" on p54 — so the chrome names them the way the lesson does. */
+.tray-tag{
+  flex:0 0 auto;
+  font-family:var(--font);font-weight:800;font-size:13px;
+  letter-spacing:.055em;line-height:1.2;
+  color:var(--plane-trim);white-space:nowrap;text-align:left;
+}
+.tray-tag b{display:block;font-size:16px;letter-spacing:.03em}
+/* the same hairline that separates GO from the four controls */
+.tray-rule{
+  width:2px;height:56px;border-radius:2px;flex:0 0 auto;
+  background:linear-gradient(180deg,rgba(0,32,112,0),rgba(0,32,112,.34) 22%,
+                             rgba(0,32,112,.34) 78%,rgba(0,32,112,0));
+}
+/* the recessed groove the strips sit in, as under the four controls */
+.tray-strip{
+  display:flex;align-items:center;gap:14px;flex:0 1 auto;
+  padding:6px 8px;border-radius:18px;
+  background:rgba(214,221,232,.42);
+  box-shadow:inset 0 2px 4px rgba(0,32,112,.10),inset 0 -1px 0 rgba(255,255,255,.85);
+}
+
+/* A CHIP IS A FLIGHT STRIP. In a real tower the controller's labels
+   are paper strips torn off a pad and slotted into a rack, so these
+   are cream card with a gold rim, navy ink and a ruled grip down the
+   left edge — the same readout family as the console's counters and
+   the axis numerals they are about to become. The rim and the 4px
+   bottom edge are what say "pick this up"; a flat tile does not. */
+.chip{
+  --chip-edge:#C79A3E;
+  min-height:62px;
+  display:flex;align-items:center;gap:12px;
+  padding:0 22px 0 16px;
+  font:900 var(--fs-md)/1 var(--font);
+  color:var(--plane-trim);
+  background:linear-gradient(180deg,#FFFDF5 0%,#FFF3D4 100%);
+  border:2px solid var(--ui-count-rim);
+  border-radius:15px;
+  cursor:grab;touch-action:none;
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    0 4px 0 var(--chip-edge),
+    0 6px 10px rgba(20,50,80,.20);
+  transition:transform var(--t-press) var(--ease-out),box-shadow var(--t-press);
+}
+/* the torn edge of the strip: the part you put your finger on */
+.chip::before{
+  content:'';flex:0 0 auto;
+  width:7px;height:26px;border-radius:2px;opacity:.5;
+  background:linear-gradient(90deg,
+    var(--chip-edge) 0 2px,transparent 2px 5px,var(--chip-edge) 5px 7px);
+}
+/* BOTH OF THESE HAVE TO STAND DOWN MID-DRAG.
+   A drag is a held press with the pointer over the card, so :hover and
+   :active are both live for its whole duration — and both outrank a
+   plain .chip-dragging on specificity. Without the exclusions the card
+   renders PRESSED INTO the rack while it is being carried across the
+   chart: bevel gone, edge down to 1px. That is precisely the design
+   changing under the finger. */
+.chip:hover:not(:disabled):not(.chip-dragging){
+  transform:translateY(-2px);
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    0 6px 0 var(--chip-edge),
+    0 10px 14px rgba(20,50,80,.22);
+}
+.chip:active:not(:disabled):not(.chip-dragging){
+  transform:translateY(3px);
+  box-shadow:inset 0 2px 0 #FFFFFF,0 1px 0 var(--chip-edge),0 2px 4px rgba(20,50,80,.18);
+}
+/* SAME STRIP UNDER THE FINGER. This used to swap the whole shadow for
+   a soft drop, so the card lost its rim and its bottom edge the
+   instant it was picked up and read as a different object mid-drag.
+   Only the lift changes now: face, rim and grip are exactly what was
+   let go of. The tilt and the 1.06 come from the same declaration the
+   pointer handler writes inline, so a press with no movement still
+   shows the pick-up. */
+.chip-dragging{
+  cursor:grabbing;transform:scale(1.06) rotate(-1.5deg);
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    0 4px 0 var(--chip-edge),
+    0 20px 30px rgba(8,45,70,.34);
+}
+/* placed: the strip is spent — it has become the label on the chart.
+   Colour drains AND the bevel goes, the same two-way cue the disabled
+   direction buttons use, because pale-but-still-raised invites a grab. */
+.chip-placed{
+  opacity:.5;cursor:default;
+  background:linear-gradient(180deg,#EFF2F5,#DCE2E8);
+  border-color:rgba(0,32,112,.18);
+  box-shadow:inset 0 2px 5px rgba(34,75,110,.22);
+  transform:none;
+}
+.chip-placed::before{opacity:.22}
+.chip-wrong{animation:dzShake 420ms}
+/* navy, not cream: a cream ring on this cream face over a white plate
+   is not a focus ring at all */
+.chip:focus-visible{outline:3px solid var(--plane-trim);outline-offset:3px}
+
+/* ---- completion recap of the five outcomes ----------------------- */
+.outcomes{
+  display:grid;gap:10px;margin:4px 0 22px;padding:0;list-style:none;
+  text-align:left;
+}
+.outcomes li{
+  display:flex;gap:12px;align-items:baseline;
+  font-size:var(--fs-md);font-weight:700;color:var(--navy);
+}
+.outcomes li::before{
+  content:"";flex:0 0 auto;width:11px;height:11px;border-radius:50%;
+  background:var(--orange);box-shadow:0 0 0 4px rgba(245,138,34,.24);
+  transform:translateY(-2px);
+}
+.outcomes .coord{
+  font:900 1em/1 var(--font-num);font-variant-numeric:tabular-nums;
+  background:rgba(22,55,91,.09);padding:.04em .3em;border-radius:6px;
+}
+
+/* the two halves of a coordinate, called out one at a time */
+/* ===================================================================
+   THE ARRIVAL CALLOUT  (deck page 11)
+   -------------------------------------------------------------------
+   LOCATION over (3, 2), sitting just above the aircraft and joined to
+   it by a short leader — which is how page 11 draws it, and what the
+   review asked for: "Location should come near the plane." It used to
+   be flung 130px out to one side with nothing connecting it, so the
+   learner had to work out which object it described.
+
+   These rules were lost when the question panel was rewritten and the
+   callout rendered as unstyled inline text for a while. */
+.coord-tag{
+  position:absolute;
+  transform:translate(-50%,-100%) scale(.94);
+  transform-origin:50% 118%;
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  padding:7px 15px 8px;
+  border-radius:14px;
+  background:linear-gradient(180deg,#FFFFFF 0%,#FFFBEF 52%,#FDEFCB 100%);
+  border:2.5px solid #E4C579;
+  box-shadow:0 5px 12px rgba(11,42,71,.34),inset 0 2px 0 #FFFFFF;
+  opacity:0;pointer-events:none;white-space:nowrap;
+  transition:opacity 200ms var(--ease-out),transform 240ms var(--ease-out);
+  z-index:23;
+}
+.coord-tag.show{opacity:1;transform:translate(-50%,-100%) scale(1)}
+/* THE LEADER, and the reason the tag is anchored at its own bottom
+   centre: the line hangs from there straight down to the aircraft, so
+   the two are unmistakably one statement. Its length matches the
+   offset locationCallout() uses. */
+.coord-tag::after{
+  content:"";position:absolute;left:50%;top:100%;
+  width:2.5px;height:30px;margin-left:-1.25px;
+  background:linear-gradient(180deg,#E4C579,rgba(228,197,121,.25));
+  border-radius:2px;
+}
+/* flipped: the tag hangs below the aircraft and the leader runs up */
+.coord-tag.tag-below{transform:translate(-50%,0) scale(.94);transform-origin:50% -18%}
+.coord-tag.tag-below.show{transform:translate(-50%,0) scale(1)}
+.coord-tag.tag-below::after{
+  top:auto;bottom:100%;
+  background:linear-gradient(0deg,#E4C579,rgba(228,197,121,.25));
+}
+
+.coord-kicker{
+  font-family:var(--font);font-weight:800;font-size:12px;
+  letter-spacing:.12em;color:rgba(22,35,61,.62);
+  line-height:1;
+}
+.coord-val{
+  font-family:var(--font-num,var(--font));font-weight:900;font-size:27px;
+  line-height:1;color:#16233D;
+  font-variant-numeric:tabular-nums;
+}
+.coord-val .cx,.coord-val .cy{transition:color 220ms,background 220ms;border-radius:5px;padding:0 .1em}
+.coord-val .cx.on{color:var(--green-dk);background:rgba(72,190,55,.22)}
+.coord-val .cy.on{color:#1B6FA8;background:rgba(60,150,220,.20)}
+
